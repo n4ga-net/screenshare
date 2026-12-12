@@ -86,10 +86,19 @@ LiveKit needs `room.auto_create: false`, the same API key and secret, and
 its media ports (`rtc.udp_port`, `rtc.tcp_port`) reachable by every viewer
 at the address it advertises (`rtc.node_ip`, or `rtc.use_external_ip`).
 
-Screens are sent at up to 1080p and 15 frames a second
-(`ScreenSharePresets.h1080fps15`, with simulcast and dynacast). LiveKit
-forwards each screen once per viewer, so the server's upload bandwidth
-grows with the number of viewers.
+Screens are captured at their own resolution, up to 3840×2160 (4K), at up
+to 30 frames a second, and the full-size layer is capped at 12 Mbit/s
+(`SCREEN_MAX` in `web/public/app.js`). The sharer picks what to share in
+the browser's own picker (a whole screen, a window, or in Chrome and Edge a
+tab) and can switch without stopping; whatever it is, it's sent at its own
+size within that limit. The sharer's browser encodes it; under load it
+keeps the resolution and drops frames, so text stays sharp. LiveKit adds
+lower simulcast layers, and with adaptive streaming each viewer gets the
+layer that fits their tile and connection: full screen gets the full
+resolution. LiveKit only forwards packets (it never decodes or re-encodes
+video, so it needs no GPU), but it sends each screen once per viewer, so
+the server's upload bandwidth grows with the number of viewers. A busy 4K
+screen can use up to 12 Mbit/s per viewer; a mostly still one far less.
 
 ## Branding
 

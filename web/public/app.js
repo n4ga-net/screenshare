@@ -7,7 +7,10 @@
 
 (() => {
   const LK = window.LivekitClient;
-  const { Room, RoomEvent, Track, DisconnectReason, ScreenSharePresets } = LK || {};
+  const { Room, RoomEvent, Track, DisconnectReason } = LK || {};
+  // Shared screens: native resolution up to 4K, 30 frames a second, at most
+  // 12 Mbit/s for the full-size layer.
+  const SCREEN_MAX = { width: 3840, height: 2160, fps: 30, bitrate: 12000000 };
   const $ = (id) => document.getElementById(id);
   const CODE_KEY = "screenshare-code";
   const NAME_KEY = "screenshare-name";
@@ -370,16 +373,26 @@
     const on = room.localParticipant.isScreenShareEnabled;
     $("share").disabled = true;
     try {
-      const preset = ScreenSharePresets.h1080fps15;
       await room.localParticipant.setScreenShareEnabled(!on, {
         audio: true, // tab or system audio, where the browser offers it
         contentHint: "detail",
-        resolution: preset.resolution,
+        // The screen's own resolution, up to 4K. LiveKit's `resolution`
+        // option would ask for an exact ("ideal") size, which scales every
+        // screen to it; a zero size turns that off, so these limits apply.
+        resolution: { width: 0, height: 0 },
+        video: {
+          width: { max: SCREEN_MAX.width },
+          height: { max: SCREEN_MAX.height },
+          frameRate: { max: SCREEN_MAX.fps },
+        },
         selfBrowserSurface: "exclude",
         surfaceSwitching: "include",
         systemAudio: "include",
       }, {
-        screenShareEncoding: preset.encoding,
+        // The top layer; LiveKit adds lower simulcast layers below it, which
+        // small tiles and slow connections get instead. Under load the
+        // encoder keeps the resolution and drops frames, so text stays sharp.
+        screenShareEncoding: { maxBitrate: SCREEN_MAX.bitrate, maxFramerate: SCREEN_MAX.fps },
       });
       notice("");
     } catch (e) {
