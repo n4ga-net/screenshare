@@ -122,4 +122,7 @@ but joining needs the image build (or copy
 `node_modules/livekit-client/dist/livekit-client.umd.js` there after
 `npm ci`).
 
-Pushing a tag like `v0.1.0` publishes `ghcr.io/n4ga-net/screenshare:0.1.0`.
+Publishing a GitHub release with a new tag like `v0.1.0` (for example
+`gh release create v0.1.0 --generate-notes`) tests, builds and publishes
+`ghcr.io/n4ga-net/screenshare:0.1.0`; pushing a tag without a release
+publishes nothing.
