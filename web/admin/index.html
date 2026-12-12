@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="referrer" content="no-referrer">
-<title>Screen share admin{{with .Brand.SiteName}} · {{.}}{{end}}</title>
+<title>ScreenShare admin{{with .Brand.SiteName}} · {{.}}{{end}}</title>
 {{- if .Brand.Has "favicon.png"}}
 <link rel="icon" type="image/png" href="/branding/favicon.png">
 {{- end}}
@@ -16,7 +16,7 @@
 </head>
 <body>
 <main>
-<header>{{if .Brand.Has "logo.png"}}<img class="logo" src="/branding/logo.png" alt="">{{end}}<h1>Screen share admin</h1>
+<header>{{if .Brand.Has "logo.png"}}<img class="logo" src="/branding/logo.png" alt="">{{end}}<h1>ScreenShare admin</h1>
 <form method="post" action="/logout" class="signout"><button type="submit">Sign out</button></form></header>
 {{with .Error}}<p class="error">{{.}}</p>{{end}}
 {{if not .HasLinks}}<p class="error">SCREENSHARE_PUBLIC_URL isn't set, so sessions get a code but no link or QR code.</p>{{end}}
