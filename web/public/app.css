@@ -118,7 +118,6 @@ section .muted { margin-bottom: 0; font-size: .9rem; }
 /* Room: the shared screens, with a bar below them. */
 #room { display: flex; flex-direction: column; height: 100svh; }
 .bar {
-  position: relative;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -173,48 +172,6 @@ section .muted { margin-bottom: 0; font-size: .9rem; }
 }
 
 .controls { display: flex; align-items: center; gap: .5rem; margin-left: auto; }
-#people-box summary {
-  padding: .6rem 1rem;
-  color: var(--fg);
-  background: var(--card);
-  border: 1px solid var(--line);
-  border-radius: 8px;
-  cursor: pointer;
-  list-style: none;
-  white-space: nowrap;
-}
-#people-box summary::-webkit-details-marker { display: none; }
-#people-box summary:hover, #people-box[open] summary { border-color: var(--focus); }
-#people-count { color: var(--muted); }
-#people {
-  position: absolute;
-  right: 1rem;
-  bottom: calc(100% + .5rem);
-  z-index: 10;
-  display: flex;
-  flex-direction: column;
-  gap: .35rem;
-  min-width: 14rem;
-  max-width: calc(100vw - 2rem);
-  max-height: 60svh;
-  margin: 0;
-  padding: .6rem;
-  overflow-y: auto;
-  list-style: none;
-  background: var(--card);
-  border: 1px solid var(--line);
-  border-radius: 10px;
-  box-shadow: 0 6px 24px rgba(0, 0, 0, .2);
-}
-#people li {
-  padding: .1rem .55rem;
-  font-size: .9rem;
-  background: var(--field);
-  border: 1px solid var(--line);
-  border-radius: 999px;
-}
-#people li.sharing { border-color: var(--accent); }
-#people li.me { font-weight: 600; }
 .notice { margin: 0; padding: .5rem 1rem; text-align: center; background: var(--field); border-bottom: 1px solid var(--line); }
 #stage {
   flex: 1;

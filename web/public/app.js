@@ -127,11 +127,7 @@
       .on(RoomEvent.TrackUnsubscribed, onTrackUnsubscribed)
       .on(RoomEvent.LocalTrackPublished, onLocalPublished)
       .on(RoomEvent.LocalTrackUnpublished, onLocalUnpublished)
-      .on(RoomEvent.ParticipantConnected, renderPeople)
-      .on(RoomEvent.ParticipantDisconnected, (p) => { removeTile(p.identity); renderPeople(); })
-      .on(RoomEvent.ParticipantNameChanged, renderPeople)
-      .on(RoomEvent.TrackPublished, renderPeople)
-      .on(RoomEvent.TrackUnpublished, renderPeople)
+      .on(RoomEvent.ParticipantDisconnected, (p) => removeTile(p.identity))
       .on(RoomEvent.AudioPlaybackStatusChanged, updateAudioButton)
       .on(RoomEvent.Reconnecting, () => notice("Connection lost. Reconnecting…"))
       .on(RoomEvent.Reconnected, () => notice(""))
@@ -159,7 +155,6 @@
     $("share").hidden = !canShare;
     if (!canShare) notice("This browser can't share its screen, but you can watch the others.");
     updateShareButton();
-    renderPeople();
     updateAudioButton();
     // Screens already being shared arrive as TrackSubscribed events.
   }
@@ -182,7 +177,6 @@
       tile.querySelector(".mute").hidden = false;
       applyMute(tile);
     }
-    renderPeople();
   }
 
   function onTrackUnsubscribed(track, pub, participant) {
@@ -194,7 +188,6 @@
     } else if (track.source === Track.Source.ScreenShareAudio) {
       tile.querySelector(".mute").hidden = true;
     }
-    renderPeople();
   }
 
   function onLocalPublished(pub) {
@@ -208,7 +201,6 @@
       setThumbVideo("local", "You", pub.track.attach());
     }
     updateShareButton();
-    renderPeople();
   }
 
   function onLocalUnpublished(pub) {
@@ -217,7 +209,6 @@
       removeTile("local");
     }
     updateShareButton();
-    renderPeople();
   }
 
   function onDisconnected(reason) {
@@ -226,7 +217,6 @@
     $("shares").replaceChildren();
     focusedKey = null;
     $("stage").classList.remove("focus");
-    $("people-box").open = false;
     $("empty").hidden = false;
     room = null;
     document.title = "ScreenShare";
@@ -374,27 +364,6 @@
   }
 
   // ---- Bar --------------------------------------------------------------
-
-  function renderPeople() {
-    if (!room) return;
-    const list = $("people");
-    list.replaceChildren();
-    const add = (p, me) => {
-      const li = document.createElement("li");
-      li.textContent = me ? (p.name || "You") + " (you)" : (p.name || p.identity);
-      if (me) li.classList.add("me");
-      if (p.isScreenShareEnabled) {
-        li.classList.add("sharing");
-        li.title = "Sharing their screen";
-      }
-      list.append(li);
-    };
-    add(room.localParticipant, true);
-    $("people-count").textContent = String(room.remoteParticipants.size + 1);
-    const others = [...room.remoteParticipants.values()]
-      .sort((a, b) => (a.name || "").localeCompare(b.name || ""));
-    for (const p of others) add(p, false);
-  }
 
   function updateShareButton() {
     const on = !!(room && room.localParticipant.isScreenShareEnabled);

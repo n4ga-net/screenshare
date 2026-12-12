@@ -88,9 +88,9 @@ at the address it advertises (`rtc.node_ip`, or `rtc.use_external_ip`).
 
 In a session, the shared screens fill the page above a bar with the logo,
 the session's name and end time, a live thumbnail of every shared screen,
-the people in the session, and the share and leave buttons. Clicking a
-thumbnail (or a screen) shows that screen alone; clicking it again shows
-them all. A screen shown only as a thumbnail gets a low-resolution layer.
+and the share and leave buttons. Clicking a thumbnail (or a screen) shows
+that screen alone; clicking it again shows them all. A screen shown only
+as a thumbnail gets a low-resolution layer.
 
 Screens are captured at their own resolution, up to 3840×2160 (4K), at up
 to 30 frames a second, and the full-size layer is capped at 12 Mbit/s
