@@ -1,0 +1,69 @@
+name: Notify Discord for Renovate PRs
+
+on:
+  pull_request:
+    types:
+      - opened
+      - reopened
+
+permissions: {}
+
+jobs:
+  notify:
+    if: >-
+      (github.event.pull_request.user.login == 'renovate[bot]' ||
+      github.event.pull_request.user.login == 'app/renovate') &&
+      github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    steps:
+      - name: Send Renovate PR notification to Discord
+        env:
+          DISCORD_SECURITY_WEBHOOK: ${{ secrets.DISCORD_SECURITY_WEBHOOK }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          PR_TITLE: ${{ github.event.pull_request.title }}
+          PR_URL: ${{ github.event.pull_request.html_url }}
+          PR_LABELS: ${{ join(github.event.pull_request.labels.*.name, ', ') }}
+          GITHUB_EVENT_ACTION: ${{ github.event.action }}
+        run: |
+          python3 -I - <<'PY'
+          import json
+          import os
+          import urllib.request
+
+          webhook = os.environ.get("DISCORD_SECURITY_WEBHOOK")
+          if not webhook:
+              raise SystemExit("DISCORD_SECURITY_WEBHOOK is not configured")
+
+          labels = os.environ.get("PR_LABELS", "") or "none"
+          title = f"PR #{os.environ['PR_NUMBER']}: {os.environ['PR_TITLE']}"
+          if len(title) > 256:
+              title = title[:255] + "…"
+          payload = {
+              "username": "Renovate",
+              "allowed_mentions": {"parse": []},
+              "embeds": [{
+                  "title": title,
+                  "url": os.environ["PR_URL"],
+                  "description": (
+                      f"Renovate {'reopened' if os.environ['GITHUB_EVENT_ACTION'] == 'reopened' else 'opened'} "
+                      f"a PR in `{os.environ['GITHUB_REPOSITORY']}`.\n"
+                      f"Labels: {labels}"
+                  ),
+                  "color": 5814783,
+              }],
+          }
+          request = urllib.request.Request(
+              webhook,
+              data=json.dumps(payload).encode("utf-8"),
+              # Discord's Cloudflare front answers 403 to urllib's default
+              # "Python-urllib/x.y" User-Agent.
+              headers={
+                  "Content-Type": "application/json",
+                  "User-Agent": "n4ga-screenshare-renovate-notify",
+              },
+              method="POST",
+          )
+          with urllib.request.urlopen(request, timeout=20) as response:
+              if response.status not in (200, 204):
+                  raise SystemExit(f"Discord webhook returned HTTP {response.status}")
+          PY

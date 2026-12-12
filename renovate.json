@@ -1,0 +1,18 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "extends": ["config:recommended"],
+  "timezone": "Europe/Amsterdam",
+  "labels": ["dependencies"],
+  "packageRules": [
+    {
+      "description": "Move the Go version in go.mod and the builder image together, so CI tests with the Go that builds the image.",
+      "matchDepNames": ["go", "golang"],
+      "groupName": "go"
+    },
+    {
+      "description": "The LiveKit browser client is served as one pinned file; keep it on exact versions.",
+      "matchDepNames": ["livekit-client"],
+      "rangeStrategy": "pin"
+    }
+  ]
+}

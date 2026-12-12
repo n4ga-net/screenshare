@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>Sign in: screenshare admin{{with .Brand.SiteName}} · {{.}}{{end}}</title>
+{{- if .Brand.Has "favicon.png"}}
+<link rel="icon" type="image/png" href="/branding/favicon.png">
+{{- end}}
+<link rel="stylesheet" href="/admin.css">
+{{- if .Brand.Has "theme.css"}}
+<link rel="stylesheet" href="/branding/theme.css">
+{{- end}}
+</head>
+<body>
+<main class="narrow">
+<header>{{if .Brand.Has "logo.png"}}<img class="logo" src="/branding/logo.png" alt="">{{end}}<h1>screenshare admin</h1></header>
+{{with .Error}}<p class="error" role="alert">{{.}}</p>{{end}}
+<form method="post" action="/login" class="signin">
+  <label>Username <input name="username" autocomplete="username" required autofocus value="{{.User}}"></label>
+  <label>Password <input name="password" type="password" autocomplete="current-password" required></label>
+  <button type="submit">Sign in</button>
+</form>
+</main>
+</body>
+</html>

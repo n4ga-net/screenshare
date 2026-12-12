@@ -1,0 +1,408 @@
+"use strict";
+
+// The join page. The code arrives in the link's fragment (never sent to a
+// server), is kept in sessionStorage so a reload rejoins, and is swapped at
+// /api/join for a LiveKit token. LiveKit's signalling runs on this same
+// origin (/rtc), and the media goes to LiveKit directly.
+
+(() => {
+  const LK = window.LivekitClient;
+  const { Room, RoomEvent, Track, DisconnectReason, ScreenSharePresets } = LK || {};
+  const $ = (id) => document.getElementById(id);
+  const CODE_KEY = "screenshare-code";
+  const NAME_KEY = "screenshare-name";
+
+  const canShare = !!(navigator.mediaDevices && navigator.mediaDevices.getDisplayMedia);
+  let room = null;
+  let leaving = false;
+  let endsTimer = null;
+  let expiresAt = null;
+
+  // ---- Lobby ----------------------------------------------------------
+
+  function storedCode() {
+    try { return sessionStorage.getItem(CODE_KEY) || ""; } catch (e) { return ""; }
+  }
+  function storeCode(code) {
+    try { code ? sessionStorage.setItem(CODE_KEY, code) : sessionStorage.removeItem(CODE_KEY); } catch (e) { /* private mode */ }
+  }
+  function storedName() {
+    try { return localStorage.getItem(NAME_KEY) || ""; } catch (e) { return ""; }
+  }
+  function storeName(name) {
+    try { localStorage.setItem(NAME_KEY, name); } catch (e) { /* private mode */ }
+  }
+
+  function showLobby(step, error) {
+    $("room").hidden = true;
+    $("lobby").hidden = false;
+    $("code-step").hidden = step !== "code";
+    $("name-step").hidden = step !== "name";
+    $("lobby-error").textContent = error || "";
+    const field = step === "code" ? $("code") : $("name");
+    if (step === "name" && !field.value) field.value = storedName();
+    field.focus();
+  }
+
+  function init() {
+    if (!LK) {
+      showLobby("code", "This page couldn't load its screen-sharing library. Reload to try again.");
+      return;
+    }
+    // A code in the link wins over one from an earlier visit; take it out
+    // of the address bar so it isn't left in history or copied along.
+    const fromLink = decodeURIComponent(location.hash.slice(1)).trim();
+    if (fromLink) {
+      storeCode(fromLink);
+      history.replaceState(null, "", location.pathname + location.search);
+    }
+    showLobby(storedCode() ? "name" : "code");
+  }
+
+  $("code-form").addEventListener("submit", (e) => {
+    e.preventDefault();
+    const code = $("code").value.trim();
+    if (!code) return;
+    storeCode(code);
+    showLobby("name");
+  });
+
+  $("other-code").addEventListener("click", () => {
+    storeCode("");
+    $("code").value = "";
+    showLobby("code");
+  });
+
+  $("name-form").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const name = $("name").value.trim();
+    if (!name) return;
+    storeName(name);
+    $("join").disabled = true;
+    $("lobby-error").textContent = "";
+    try {
+      await join(storedCode(), name);
+    } finally {
+      $("join").disabled = false;
+    }
+  });
+
+  async function join(code, name) {
+    let res, body;
+    try {
+      res = await fetch("/api/join", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ code, name }),
+      });
+      body = await res.json().catch(() => ({}));
+    } catch (e) {
+      showLobby("name", "Couldn't reach the server. Check your connection and try again.");
+      return;
+    }
+    if (!res.ok) {
+      const msg = body.error || "Couldn't join (HTTP " + res.status + ").";
+      if (res.status === 401 || res.status === 410) {
+        storeCode("");
+        showLobby("code", msg);
+      } else {
+        showLobby("name", msg);
+      }
+      return;
+    }
+    await enterRoom(body);
+  }
+
+  // ---- Room -----------------------------------------------------------
+
+  async function enterRoom(info) {
+    room = new Room({ adaptiveStream: true, dynacast: true });
+    leaving = false;
+    room
+      .on(RoomEvent.TrackSubscribed, onTrackSubscribed)
+      .on(RoomEvent.TrackUnsubscribed, onTrackUnsubscribed)
+      .on(RoomEvent.LocalTrackPublished, onLocalPublished)
+      .on(RoomEvent.LocalTrackUnpublished, onLocalUnpublished)
+      .on(RoomEvent.ParticipantConnected, renderPeople)
+      .on(RoomEvent.ParticipantDisconnected, (p) => { removeTile(p.identity); renderPeople(); })
+      .on(RoomEvent.ParticipantNameChanged, renderPeople)
+      .on(RoomEvent.TrackPublished, renderPeople)
+      .on(RoomEvent.TrackUnpublished, renderPeople)
+      .on(RoomEvent.AudioPlaybackStatusChanged, updateAudioButton)
+      .on(RoomEvent.Reconnecting, () => notice("Connection lost. Reconnecting…"))
+      .on(RoomEvent.Reconnected, () => notice(""))
+      .on(RoomEvent.Disconnected, onDisconnected);
+
+    const url = (location.protocol === "https:" ? "wss://" : "ws://") + location.host;
+    try {
+      await room.connect(url, info.token);
+    } catch (e) {
+      room = null;
+      const full = /full|max(imum)? participants/i.test(String(e && e.message));
+      showLobby("name", full
+        ? "The session is full."
+        : "Couldn't connect to the session. Try again in a moment.");
+      return;
+    }
+
+    $("lobby").hidden = true;
+    $("room").hidden = false;
+    $("room-label").textContent = info.label;
+    document.title = info.label + " · Screen share";
+    expiresAt = new Date(info.expiresAt);
+    updateEnds();
+    endsTimer = setInterval(updateEnds, 30000);
+    $("share").hidden = !canShare;
+    if (!canShare) notice("This browser can't share its screen, but you can watch the others.");
+    updateShareButton();
+    renderPeople();
+    updateAudioButton();
+    // Screens already being shared arrive as TrackSubscribed events.
+  }
+
+  function onTrackSubscribed(track, pub, participant) {
+    if (track.source === Track.Source.ScreenShare) {
+      const tile = ensureTile(participant.identity, participant.name || participant.identity, false);
+      const old = tile.querySelector("video");
+      const video = track.attach();
+      video.playsInline = true;
+      video.muted = true; // the sound comes from the audio track
+      if (old) old.replaceWith(video); else tile.prepend(video);
+    } else if (track.source === Track.Source.ScreenShareAudio) {
+      const tile = ensureTile(participant.identity, participant.name || participant.identity, false);
+      const audio = track.attach();
+      audio.dataset.audio = "1";
+      audio.hidden = true;
+      tile.append(audio);
+      tile.querySelector(".mute").hidden = false;
+      applyMute(tile);
+    }
+    renderPeople();
+  }
+
+  function onTrackUnsubscribed(track, pub, participant) {
+    track.detach().forEach((el) => el.remove());
+    const tile = findTile(participant.identity);
+    if (!tile) return;
+    if (track.source === Track.Source.ScreenShare) {
+      removeTile(participant.identity);
+    } else if (track.source === Track.Source.ScreenShareAudio) {
+      tile.querySelector(".mute").hidden = true;
+    }
+    renderPeople();
+  }
+
+  function onLocalPublished(pub) {
+    if (pub.source === Track.Source.ScreenShare && pub.track) {
+      const tile = ensureTile("local", "You", true);
+      const video = pub.track.attach();
+      video.playsInline = true;
+      video.muted = true;
+      const old = tile.querySelector("video");
+      if (old) old.replaceWith(video); else tile.prepend(video);
+    }
+    updateShareButton();
+    renderPeople();
+  }
+
+  function onLocalUnpublished(pub) {
+    if (pub.source === Track.Source.ScreenShare) {
+      if (pub.track) pub.track.detach().forEach((el) => el.remove());
+      removeTile("local");
+    }
+    updateShareButton();
+    renderPeople();
+  }
+
+  function onDisconnected(reason) {
+    clearInterval(endsTimer);
+    for (const tile of document.querySelectorAll("#stage .tile")) tile.remove();
+    $("stage").classList.remove("focus");
+    $("empty").hidden = false;
+    room = null;
+    document.title = "Screen share";
+    if (leaving) {
+      showLobby("name", "You left the session. Join again with the button above.");
+      return;
+    }
+    switch (reason) {
+      case DisconnectReason.ROOM_DELETED:
+      case DisconnectReason.ROOM_CLOSED:
+        storeCode("");
+        showLobby("code", "The session has ended.");
+        break;
+      case DisconnectReason.PARTICIPANT_REMOVED:
+        showLobby("name", "You were removed from the session.");
+        break;
+      case DisconnectReason.DUPLICATE_IDENTITY:
+        showLobby("name", "You joined from somewhere else.");
+        break;
+      default:
+        showLobby("name", "You were disconnected. Press Join to go back in.");
+    }
+  }
+
+  // ---- Tiles ----------------------------------------------------------
+
+  function findTile(key) {
+    for (const t of document.querySelectorAll("#stage .tile")) {
+      if (t.dataset.key === key) return t;
+    }
+    return null;
+  }
+
+  function ensureTile(key, label, local) {
+    let tile = findTile(key);
+    if (tile) return tile;
+    tile = document.createElement("div");
+    tile.className = "tile" + (local ? " local" : "");
+    tile.dataset.key = key;
+
+    const caption = document.createElement("div");
+    caption.className = "caption";
+    const name = document.createElement("span");
+    name.className = "name";
+    name.textContent = local ? "Your screen" : label;
+    caption.append(name);
+
+    const mute = document.createElement("button");
+    mute.type = "button";
+    mute.className = "mute";
+    mute.hidden = true;
+    mute.addEventListener("click", (e) => {
+      e.stopPropagation();
+      tile.dataset.muted = tile.dataset.muted === "1" ? "" : "1";
+      applyMute(tile);
+    });
+    caption.append(mute);
+
+    const full = document.createElement("button");
+    full.type = "button";
+    full.textContent = "Full screen";
+    full.addEventListener("click", (e) => {
+      e.stopPropagation();
+      if (document.fullscreenElement) document.exitFullscreen();
+      else if (tile.requestFullscreen) tile.requestFullscreen().catch(() => {});
+    });
+    if (document.fullscreenEnabled) caption.append(full);
+
+    tile.append(caption);
+    tile.addEventListener("click", () => toggleFocus(tile));
+    $("stage").append(tile);
+    $("empty").hidden = true;
+    return tile;
+  }
+
+  function applyMute(tile) {
+    const muted = tile.dataset.muted === "1";
+    for (const a of tile.querySelectorAll("audio")) a.muted = muted;
+    const btn = tile.querySelector(".mute");
+    if (btn) btn.textContent = muted ? "Unmute" : "Mute";
+  }
+
+  function removeTile(key) {
+    const tile = findTile(key);
+    if (!tile) return;
+    if (tile.classList.contains("focused")) $("stage").classList.remove("focus");
+    tile.remove();
+    $("empty").hidden = !!document.querySelector("#stage .tile");
+  }
+
+  // Clicking a screen makes it big; clicking it again puts it back.
+  function toggleFocus(tile) {
+    const stage = $("stage");
+    const was = tile.classList.contains("focused");
+    for (const t of stage.querySelectorAll(".tile.focused")) t.classList.remove("focused");
+    if (!was && stage.querySelectorAll(".tile").length > 1) {
+      tile.classList.add("focused");
+      stage.classList.add("focus");
+    } else {
+      stage.classList.remove("focus");
+    }
+  }
+
+  // ---- Bar --------------------------------------------------------------
+
+  function renderPeople() {
+    if (!room) return;
+    const list = $("people");
+    list.replaceChildren();
+    const add = (p, me) => {
+      const li = document.createElement("li");
+      li.textContent = me ? (p.name || "You") + " (you)" : (p.name || p.identity);
+      if (me) li.classList.add("me");
+      if (p.isScreenShareEnabled) {
+        li.classList.add("sharing");
+        li.title = "Sharing their screen";
+      }
+      list.append(li);
+    };
+    add(room.localParticipant, true);
+    const others = [...room.remoteParticipants.values()]
+      .sort((a, b) => (a.name || "").localeCompare(b.name || ""));
+    for (const p of others) add(p, false);
+  }
+
+  function updateShareButton() {
+    const on = !!(room && room.localParticipant.isScreenShareEnabled);
+    $("share").textContent = on ? "Stop sharing" : "Share screen";
+    $("share").classList.toggle("danger", on);
+  }
+
+  function updateAudioButton() {
+    $("audio-start").hidden = !room || room.canPlaybackAudio;
+  }
+
+  function updateEnds() {
+    if (!expiresAt) return;
+    const t = expiresAt.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+    const sameDay = expiresAt.toDateString() === new Date().toDateString();
+    $("room-ends").textContent = "Ends " + (sameDay ? "at " + t : expiresAt.toLocaleDateString() + " " + t);
+  }
+
+  function notice(text) {
+    $("room-notice").textContent = text;
+    $("room-notice").hidden = !text;
+  }
+
+  $("share").addEventListener("click", async () => {
+    if (!room) return;
+    const on = room.localParticipant.isScreenShareEnabled;
+    $("share").disabled = true;
+    try {
+      const preset = ScreenSharePresets.h1080fps15;
+      await room.localParticipant.setScreenShareEnabled(!on, {
+        audio: true, // tab or system audio, where the browser offers it
+        contentHint: "detail",
+        resolution: preset.resolution,
+        selfBrowserSurface: "exclude",
+        surfaceSwitching: "include",
+        systemAudio: "include",
+      }, {
+        screenShareEncoding: preset.encoding,
+      });
+      notice("");
+    } catch (e) {
+      // Cancelling the browser's picker lands here too; that's not an error.
+      if (!(e && e.name === "NotAllowedError")) {
+        notice("Couldn't share your screen: " + ((e && e.message) || e));
+      }
+    } finally {
+      $("share").disabled = false;
+      updateShareButton();
+    }
+  });
+
+  $("audio-start").addEventListener("click", async () => {
+    if (room) await room.startAudio();
+    updateAudioButton();
+  });
+
+  $("leave").addEventListener("click", async () => {
+    if (!room) return;
+    leaving = true;
+    await room.disconnect();
+  });
+
+  document.addEventListener("DOMContentLoaded", init);
+})();

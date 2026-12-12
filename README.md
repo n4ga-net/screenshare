@@ -1,0 +1,116 @@
+# screenshare
+
+Screen-sharing sessions on a [LiveKit](https://livekit.io) server. The admin
+creates a session with an expiry (4 hours by default) and a limit on how
+many people can be in it, and hands out its link or QR code. Everyone who
+opens the link enters a name, joins the same room, sees every shared
+screen, and can share their own screen (with tab or system audio where
+the browser offers it). There is no camera, microphone or chat. When the
+session expires or the admin ends it, everyone still in it is
+disconnected and the link stops working.
+
+It's one Go binary whose only third-party Go dependency is
+[`rsc.io/qr`](https://pkg.go.dev/rsc.io/qr) (the QR code). Access tokens
+are signed with the standard library. The browser side is
+[`livekit-client`](https://www.npmjs.com/package/livekit-client), pinned in
+`package-lock.json` and copied into the image at build time. It ships as a
+`scratch` image (`ghcr.io/n4ga-net/screenshare`). The look is neutral; a
+site's logo, icons and colours are provided at run time (see
+[Branding](#branding)).
+
+## How it works
+
+- **Public port (8080):** the join page, `POST /api/join`, and LiveKit's
+  signalling. A link looks like `https://screenshare.example.com/#<code>`:
+  the code is in the fragment, which browsers never send, so it stays out
+  of proxy and access logs. The page reads it, removes it from the address
+  bar, and keeps it in `sessionStorage` so a reload rejoins. `/api/join`
+  takes the code and a display name, creates the LiveKit room if it isn't
+  there, and returns a LiveKit access token. The page then opens LiveKit's
+  signalling WebSocket on its own origin (`/rtc`), which the app forwards
+  to LiveKit; nothing else is forwarded.
+- **Media:** the screens themselves (WebRTC) go between the browsers and
+  LiveKit directly, on LiveKit's UDP port (with its TCP port as a
+  fallback), not through this app or any HTTP proxy.
+- **Admin port (8081):** sign in with the admin username and password,
+  create sessions (label, how long, max people), see who is in each open
+  session and who is sharing, and end a session early. The session ends
+  after an hour without activity, 12 hours at most, on signing out, or
+  when the app restarts. It needs HTTPS in front (the cookie is `__Host-`
+  and `Secure`).
+- **State:** `state.json` in the data directory holds the sessions, with
+  codes stored only as hashes. A janitor deletes the LiveKit room of every
+  session that has ended (retrying if LiveKit is down) and forgets records
+  30 days after they end.
+
+## Security model
+
+The public port is meant to face the internet; the admin port is not.
+
+| Threat | Defence |
+|---|---|
+| Guessing a code | 16 characters of Crockford base32 (80 random bits). Wrong codes are limited to 10 per 15 minutes per client IP (per /64 for IPv6); more than 300 wrong codes in 15 minutes across all clients is logged once as a warning. There's deliberately no global lockout, which anyone could trigger. |
+| Stolen `state.json` | Codes are stored only as SHA-256 hashes; the plain code and link are shown once, when the session is created. |
+| Using a link after the session | Every join checks the session is still open. The token expires when the session does, and the janitor (or "End now") deletes the room, which disconnects everyone. LiveKit's `room.auto_create` must be off, so an old token can't recreate the room. |
+| What a token allows | One room; subscribe to everything; publish only `screen_share` and `screen_share_audio` (no camera, microphone or data messages); no metadata changes and no room admin rights. Each join gets a random identity. |
+| LiveKit's admin API | Only `/rtc` (signalling) is forwarded from the public port. LiveKit's `/twirp` room API is called by the app over the cluster network and is never exposed. Cookies aren't forwarded, and LiveKit gets the client address the app resolved, not a header the client sent. |
+| Display names | Control and invisible formatting characters (e.g. right-to-left override) are removed and names are capped at 40 characters. The page only ever sets `textContent`; the admin page uses `html/template`. |
+| A leaked link | Anyone with it can join until the session ends, so keep sessions short and end them when done. Rooms have a participant limit, and joins per session are rate limited (30 at once, then 1 a second) so a leaked link can't hammer LiveKit. |
+| CSRF and clickjacking | `POST /api/join` needs a JSON body and passes Go's `CrossOriginProtection`; admin forms pass it too. Pages send a strict CSP (scripts, styles and connections to this origin only, no inline), `frame-ancestors 'none'` and `X-Frame-Options: DENY`. `Permissions-Policy` allows only display capture, fullscreen and autoplay on the public page, and denies camera and microphone. |
+| Forged client IPs | `X-Forwarded-For` and `CF-Connecting-IP` are only believed when they arrive through the configured proxies. |
+| Admin access | A separate port that's never routed publicly. A password of at least 16 characters (compared in constant time) and its own failure limit (10 per 15 minutes per address). |
+
+The image is `scratch` with only the binary, runs as UID 65532 and works with
+a read-only root filesystem.
+
+## Configuration
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `SCREENSHARE_LIVEKIT_URL` | (required) | LiveKit's HTTP port as the app reaches it, e.g. `http://livekit.screenshare.svc:7880`. |
+| `SCREENSHARE_LIVEKIT_API_KEY` | (required) | The API key LiveKit knows. |
+| `SCREENSHARE_LIVEKIT_API_SECRET_FILE` | (required) | File holding its secret (at least 32 characters, as LiveKit requires). |
+| `SCREENSHARE_ADMIN_PASSWORD_FILE` | (required) | File holding the admin password (at least 16 characters). |
+| `SCREENSHARE_ADMIN_USER` | `admin` | Admin username. |
+| `SCREENSHARE_PUBLIC_URL` | (none) | Where people open the join page, e.g. `https://screenshare.example.com`. The admin page builds links and QR codes from it; without it, sessions get only a code. |
+| `SCREENSHARE_DEFAULT_TTL` / `SCREENSHARE_MAX_TTL` | `4h` / `168h` | Default and longest session length. |
+| `SCREENSHARE_DEFAULT_PARTICIPANTS` / `SCREENSHARE_MAX_PARTICIPANTS` | `10` / `25` | Default and highest "max people" (at most 100). |
+| `SCREENSHARE_TRUSTED_PROXIES` | (none) | IPs/CIDRs of reverse proxies whose `X-Forwarded-For` is believed. |
+| `SCREENSHARE_CLOUDFLARE_IPS` | (none) | Cloudflare's ranges; behind them, `CF-Connecting-IP` names the client. |
+| `SCREENSHARE_BRANDING_DIR` | (none) | See [Branding](#branding). |
+| `SCREENSHARE_SITE_NAME` | (none) | Shown on the pages and in titles. |
+| `SCREENSHARE_DATA_DIR` | `/data` | Where `state.json` lives. |
+| `SCREENSHARE_PUBLIC_ADDR` / `SCREENSHARE_ADMIN_ADDR` | `:8080` / `:8081` | Listen addresses. |
+
+LiveKit needs `room.auto_create: false`, the same API key and secret, and
+its media ports (`rtc.udp_port`, `rtc.tcp_port`) reachable by every viewer
+at the address it advertises (`rtc.node_ip`, or `rtc.use_external_ip`).
+
+Screens are sent at up to 1080p and 15 frames a second
+(`ScreenSharePresets.h1080fps15`, with simulcast and dynacast). LiveKit
+forwards each screen once per viewer, so the server's upload bandwidth
+grows with the number of viewers.
+
+## Branding
+
+`SCREENSHARE_BRANDING_DIR` may hold `logo.png`, `favicon.png`,
+`apple-touch-icon.png` and `theme.css`; anything else is ignored. They're
+read once at start and served under `/branding/` on both ports. `theme.css`
+loads after the built-in styles and can override the CSS variables in
+`web/public/app.css` (the same ones filedrop uses, so one theme fits both).
+The QR code puts the square icon (or the logo) in its middle when the link
+is short enough.
+
+## Development
+
+```sh
+go test -race ./...
+docker build -t screenshare .
+```
+
+A plain `go build` has no LiveKit client in `web/vendor/`; the pages load,
+but joining needs the image build (or copy
+`node_modules/livekit-client/dist/livekit-client.umd.js` there after
+`npm ci`).
+
+Pushing a tag like `v0.1.0` publishes `ghcr.io/n4ga-net/screenshare:0.1.0`.

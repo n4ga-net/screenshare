@@ -1,0 +1,9 @@
+*
+!go.mod
+!go.sum
+!*.go
+!web/
+!package.json
+!package-lock.json
+*_test.go
+web/vendor/*.js

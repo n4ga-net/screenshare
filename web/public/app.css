@@ -1,0 +1,198 @@
+/* Built-in look: neutral, light or dark with the system. A theme.css from
+   SCREENSHARE_BRANDING_DIR loads after this and can override any of these
+   variables (and add rules for .site-name and .logo). They're the same
+   variables filedrop uses, so one theme fits both. */
+:root {
+  color-scheme: light dark;
+  --bg: #f6f6f4;
+  --fg: #1d1d1f;
+  --heading: #1d1d1f;
+  --card: #ffffff;
+  --field: #f6f6f4;
+  --line: #d9d9de;
+  --muted: #6b6b70;
+  --accent: #2f6fde;
+  --accent-hover: #2a62c4;
+  --accent-fg: #ffffff;
+  --focus: #2f6fde;
+  --ok: #23863a;
+  --bad: #c4372f;
+  --font: system-ui, -apple-system, "Segoe UI", sans-serif;
+  --mono: ui-monospace, "SFMono-Regular", Consolas, "Liberation Mono", monospace;
+  --heading-font: 600 1.5rem var(--font);
+  --heading-spacing: normal;
+  --logo-width: 120px;
+  --screen-bg: #000000;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #17171a;
+    --fg: #ececf0;
+    --heading: #ececf0;
+    --card: #222226;
+    --field: #17171a;
+    --line: #3a3a40;
+    --muted: #9a9aa2;
+    --accent: #6c9dfa;
+    --accent-hover: #82acfb;
+    --accent-fg: #0d1117;
+    --focus: #6c9dfa;
+    --ok: #5cc072;
+    --bad: #f07a72;
+  }
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body {
+  margin: 0;
+  min-height: 100svh;
+  font: 16px/1.5 var(--font);
+  color: var(--fg);
+  background: var(--bg);
+}
+
+/* Lobby: code and name. */
+.site-name {
+  position: absolute;
+  top: clamp(1.25rem, 4vw, 3rem);
+  left: clamp(1.25rem, 4vw, 3rem);
+  margin: 0;
+  color: var(--heading);
+  font-family: var(--mono);
+  font-size: clamp(1.15rem, 2.4vw, 1.65rem);
+  letter-spacing: .08em;
+}
+main {
+  max-width: 32rem;
+  margin: 0 auto;
+  padding: clamp(5rem, 12vh, 8rem) 1.5rem 3rem;
+}
+.logo { display: block; width: var(--logo-width); height: auto; margin: 0 auto 1rem; }
+h1 {
+  margin: 0 0 1.5rem;
+  text-align: center;
+  color: var(--heading);
+  font: var(--heading-font);
+  letter-spacing: var(--heading-spacing);
+}
+section {
+  padding: 1.5rem;
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+}
+section > p:first-child { margin-top: 0; }
+form { display: flex; gap: .5rem; }
+input {
+  flex: 1;
+  min-width: 0;
+  padding: .6rem .8rem;
+  font: inherit;
+  color: var(--fg);
+  background: var(--field);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+input#code { font: 1.1rem var(--mono); letter-spacing: .1em; text-transform: uppercase; }
+input:focus { outline: 2px solid var(--focus); outline-offset: 1px; }
+button {
+  padding: .6rem 1rem;
+  font: inherit;
+  color: var(--accent-fg);
+  background: var(--accent);
+  border: 0;
+  border-radius: 8px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+button:hover { background: var(--accent-hover); }
+button:disabled { opacity: .6; cursor: default; }
+button.secondary { color: var(--fg); background: var(--card); border: 1px solid var(--line); }
+button.secondary:hover { border-color: var(--focus); }
+button.danger { color: #fff; background: var(--bad); }
+button.link { padding: 0; color: var(--muted); background: none; text-decoration: underline; }
+.error { min-height: 1.5em; color: var(--bad); text-align: center; }
+.muted { color: var(--muted); }
+section .muted { margin-bottom: 0; font-size: .9rem; }
+
+/* Room: a bar on top and the shared screens below. */
+#room { display: flex; flex-direction: column; height: 100svh; }
+.bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .5rem 1rem;
+  padding: .6rem 1rem;
+  background: var(--card);
+  border-bottom: 1px solid var(--line);
+}
+.bar .title { display: flex; flex-direction: column; line-height: 1.25; }
+.bar .title strong { color: var(--heading); }
+.bar .title .muted { font-size: .85rem; }
+#people { display: flex; flex-wrap: wrap; gap: .35rem; flex: 1; margin: 0; padding: 0; list-style: none; }
+#people li {
+  padding: .1rem .55rem;
+  font-size: .85rem;
+  background: var(--field);
+  border: 1px solid var(--line);
+  border-radius: 999px;
+}
+#people li.sharing { border-color: var(--accent); }
+#people li.me { font-weight: 600; }
+.controls { display: flex; gap: .5rem; margin-left: auto; }
+.notice { margin: 0; padding: .5rem 1rem; text-align: center; background: var(--field); border-bottom: 1px solid var(--line); }
+#stage {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 28rem), 1fr));
+  grid-auto-rows: minmax(12rem, 1fr);
+  gap: .75rem;
+  padding: .75rem;
+  overflow: auto;
+}
+#empty { align-self: center; justify-self: center; grid-column: 1 / -1; text-align: center; }
+.tile {
+  position: relative;
+  min-height: 0;
+  display: flex;
+  background: var(--screen-bg);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  overflow: hidden;
+}
+.tile video { width: 100%; height: 100%; object-fit: contain; background: var(--screen-bg); cursor: zoom-in; }
+.tile .caption {
+  position: absolute;
+  left: .5rem;
+  bottom: .5rem;
+  display: flex;
+  align-items: center;
+  gap: .4rem;
+  max-width: calc(100% - 1rem);
+}
+.tile .name {
+  overflow: hidden;
+  padding: .15rem .55rem;
+  font-size: .85rem;
+  color: #fff;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  background: rgba(0, 0, 0, .6);
+  border-radius: 6px;
+}
+.tile .caption button { padding: .15rem .55rem; font-size: .8rem; color: #fff; background: rgba(0, 0, 0, .6); }
+.tile .caption button:hover { background: rgba(0, 0, 0, .8); }
+.tile:fullscreen { border: 0; border-radius: 0; }
+.tile:fullscreen video { cursor: default; }
+
+/* One screen picked: it fills the stage and the rest line up beside it. */
+#stage.focus { grid-template-columns: 1fr 14rem; grid-auto-rows: 8.5rem; }
+#stage.focus .tile.focused { grid-column: 1; grid-row: 1 / span 100; }
+#stage.focus .tile.focused video { cursor: zoom-out; }
+#stage.focus .tile:not(.focused) { grid-column: 2; }
+@media (max-width: 50rem) {
+  #stage.focus { grid-template-columns: 1fr; grid-auto-rows: 7rem; }
+  #stage.focus .tile.focused { grid-column: 1; grid-row: auto; min-height: 60svh; }
+  #stage.focus .tile:not(.focused) { grid-column: 1; }
+}

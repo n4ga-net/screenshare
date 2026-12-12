@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>screenshare admin{{with .Brand.SiteName}} · {{.}}{{end}}</title>
+{{- if .Brand.Has "favicon.png"}}
+<link rel="icon" type="image/png" href="/branding/favicon.png">
+{{- end}}
+<link rel="stylesheet" href="/admin.css">
+<script src="/admin.js" defer></script>
+{{- if .Brand.Has "theme.css"}}
+<link rel="stylesheet" href="/branding/theme.css">
+{{- end}}
+</head>
+<body>
+<main>
+<header>{{if .Brand.Has "logo.png"}}<img class="logo" src="/branding/logo.png" alt="">{{end}}<h1>screenshare admin</h1>
+<form method="post" action="/logout" class="signout"><button type="submit">Sign out</button></form></header>
+{{with .Error}}<p class="error">{{.}}</p>{{end}}
+{{if not .HasLinks}}<p class="error">SCREENSHARE_PUBLIC_URL isn't set, so sessions get a code but no link or QR code.</p>{{end}}
+
+<section>
+<h2>New session</h2>
+<form method="post" action="/sessions" class="create">
+  <label>Label <input name="label" required maxlength="60" value="{{.Form.Label}}"></label>
+  <label>Open for
+    <span class="pair">
+      <input name="ttl" type="number" min="1" required value="{{.Form.TTL}}">
+      <select name="ttl_unit">
+        <option value="m"{{if eq .Form.TTLUnit "m"}} selected{{end}}>minutes</option>
+        <option value="h"{{if eq .Form.TTLUnit "h"}} selected{{end}}>hours</option>
+        <option value="d"{{if eq .Form.TTLUnit "d"}} selected{{end}}>days</option>
+      </select>
+    </span>
+  </label>
+  <label>Max people <input name="participants" type="number" min="2" max="{{.MaxParticipants}}" required value="{{.Form.Participants}}"></label>
+  <button type="submit">Create session</button>
+</form>
+<p class="muted">At most {{.MaxTTL}} and {{.MaxParticipants}} people per session. When it ends, everyone still in it is disconnected.</p>
+</section>
+
+<section>
+<h2>Open <a class="muted" href="/">refresh</a></h2>
+{{template "sessions" .Active}}
+</section>
+
+<section>
+<h2>Ended</h2>
+{{template "sessions" .Ended}}
+</section>
+</main>
+</body>
+</html>
+
+{{define "sessions"}}
+{{if not .}}<p class="muted">None.</p>{{else}}
+<table>
+<thead><tr><th>Label</th><th>Created</th><th>Ends</th><th>People</th><th></th></tr></thead>
+<tbody>
+{{range .}}
+<tr class="{{.Status}}">
+  <td><strong>{{.Label}}</strong></td>
+  <td>{{when .CreatedAt}}</td>
+  <td>{{if eq .Status "ended"}}ended {{when .EndedAt}}{{else}}{{when .ExpiresAt}}{{end}}</td>
+  <td>{{if eq .Status "active"}}
+    {{if .PeopleErr}}<span class="muted">LiveKit didn't answer</span>
+    {{else if .People}}{{len .People}} / {{.MaxParticipants}}
+      <ul class="people">{{range .People}}<li>{{.Name}}{{if .Sharing}} <span class="sharing">sharing</span>{{end}}</li>{{end}}</ul>
+    {{else}}<span class="muted">nobody</span> (max {{.MaxParticipants}}){{end}}
+  {{else}}<span class="muted">max {{.MaxParticipants}}</span>{{end}}</td>
+  <td>{{if eq .Status "active"}}
+    <form method="post" action="/sessions/{{.ID}}/end" data-confirm="End {{.Label}} now? Everyone in it is disconnected and the link stops working.">
+      <button type="submit" class="danger">End now</button></form>
+  {{end}}</td>
+</tr>
+{{end}}
+</tbody>
+</table>
+{{end}}
+{{end}}

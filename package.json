@@ -1,0 +1,9 @@
+{
+  "name": "screenshare-web",
+  "private": true,
+  "description": "The LiveKit browser client, copied into the image by the Dockerfile. Renovate keeps it current.",
+  "license": "UNLICENSED",
+  "dependencies": {
+    "livekit-client": "2.26.3"
+  }
+}

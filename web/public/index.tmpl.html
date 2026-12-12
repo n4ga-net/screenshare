@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta name="robots" content="noindex, nofollow">
+<title>Screen share{{with .Brand.SiteName}} · {{.}}{{end}}</title>
+{{- if .Brand.Has "favicon.png"}}
+<link rel="icon" type="image/png" href="/branding/favicon.png">
+{{- end}}
+{{- if .Brand.Has "apple-touch-icon.png"}}
+<link rel="apple-touch-icon" href="/branding/apple-touch-icon.png">
+{{- end}}
+<link rel="stylesheet" href="/app.css">
+{{- if .Brand.Has "theme.css"}}
+<link rel="stylesheet" href="/branding/theme.css">
+{{- end}}
+<script src="/livekit-client.js" defer></script>
+<script src="/app.js" defer></script>
+</head>
+<body>
+<div id="lobby">
+  {{- with .Brand.SiteName}}
+  <p class="site-name">{{.}}</p>
+  {{- end}}
+  <main>
+    {{- if .Brand.Has "logo.png"}}
+    <img class="logo" src="/branding/logo.png" alt="">
+    {{- end}}
+    <h1>Screen share</h1>
+
+    <section id="code-step" hidden>
+      <p>Enter the code you were given</p>
+      <form id="code-form">
+        <input id="code" name="code" autocomplete="off" autocapitalize="characters" spellcheck="false"
+               placeholder="XXXX-XXXX-XXXX-XXXX" maxlength="40" required aria-label="Code">
+        <button type="submit">Continue</button>
+      </form>
+    </section>
+
+    <section id="name-step" hidden>
+      <p>Your name, as the others will see it</p>
+      <form id="name-form">
+        <input id="name" name="name" autocomplete="nickname" maxlength="40" required aria-label="Your name">
+        <button type="submit" id="join">Join</button>
+      </form>
+      <p class="muted"><button id="other-code" type="button" class="link">Use another code</button></p>
+    </section>
+
+    <p id="lobby-error" class="error" role="alert"></p>
+    <noscript><p>This page needs JavaScript.</p></noscript>
+  </main>
+</div>
+
+<div id="room" hidden>
+  <header class="bar">
+    <div class="title">
+      <strong id="room-label"></strong>
+      <span id="room-ends" class="muted"></span>
+    </div>
+    <ul id="people" aria-label="In the session"></ul>
+    <div class="controls">
+      <button id="audio-start" type="button" hidden>Turn on sound</button>
+      <button id="share" type="button">Share screen</button>
+      <button id="leave" type="button" class="secondary">Leave</button>
+    </div>
+  </header>
+  <p id="room-notice" class="notice" role="status" hidden></p>
+  <div id="stage">
+    <p id="empty" class="muted">Nobody is sharing yet. Press <strong>Share screen</strong> to show yours.</p>
+  </div>
+</div>
+</body>
+</html>

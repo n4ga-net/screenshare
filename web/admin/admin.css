@@ -1,0 +1,70 @@
+/* Built-in admin look. Uses the same variables as the join page, so the
+   same theme.css restyles both. */
+:root {
+  color-scheme: light dark;
+  --bg: #f6f6f4; --fg: #1d1d1f; --heading: #1d1d1f; --card: #ffffff; --field: #ffffff;
+  --line: #d9d9de; --muted: #6b6b70; --accent: #2f6fde; --accent-fg: #ffffff; --bad: #c4372f;
+  --font: system-ui, -apple-system, "Segoe UI", sans-serif;
+  --mono: ui-monospace, "SFMono-Regular", Consolas, "Liberation Mono", monospace;
+  --heading-font: 600 1.4rem var(--font);
+  --heading-spacing: normal;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #17171a; --fg: #ececf0; --heading: #ececf0; --card: #222226; --field: #17171a;
+    --line: #3a3a40; --muted: #9a9aa2; --accent: #6c9dfa; --accent-fg: #0d1117; --bad: #f07a72;
+  }
+}
+* { box-sizing: border-box; }
+body { margin: 0; font: 15px/1.5 var(--font); color: var(--fg); background: var(--bg); }
+main { max-width: 70rem; margin: 2rem auto; padding: 0 1.5rem; }
+header { display: flex; align-items: center; gap: 1rem; }
+header .logo { width: 48px; height: auto; }
+form.signout { margin-left: auto; }
+main.narrow { max-width: 24rem; margin-top: 4rem; }
+form.signin { display: flex; flex-direction: column; gap: 1rem; margin-top: 1.5rem; padding: 1.25rem; background: var(--card); border: 1px solid var(--line); border-radius: 10px; }
+form.signin label { display: flex; flex-direction: column; gap: .25rem; }
+h1 { margin: 0; color: var(--heading); font: var(--heading-font); letter-spacing: var(--heading-spacing); }
+h2 { margin-top: 2rem; color: var(--heading); font-size: 1.1rem; }
+a { color: var(--accent); }
+.muted { color: var(--muted); font-size: .9rem; }
+.error { color: var(--bad); font-weight: 600; }
+form.create { display: flex; flex-wrap: wrap; gap: 1rem; align-items: end; padding: 1rem; background: var(--card); border: 1px solid var(--line); border-radius: 10px; }
+form.create label { display: flex; flex-direction: column; gap: .25rem; }
+.pair { display: flex; gap: .25rem; }
+input, select, button { font: inherit; padding: .35rem .5rem; color: var(--fg); background: var(--field); border: 1px solid var(--line); border-radius: 6px; }
+input[type=number] { width: 6rem; }
+button { color: var(--accent-fg); background: var(--accent); border: 0; cursor: pointer; }
+button.danger { color: #fff; background: var(--bad); }
+table { width: 100%; border-collapse: collapse; }
+th, td { padding: .5rem; text-align: left; vertical-align: top; border-bottom: 1px solid var(--line); }
+th { color: var(--heading); }
+tr.expired, tr.ended { opacity: .6; }
+details ul { margin: .25rem 0 0; padding-left: 1.2rem; }
+.actions { display: flex; gap: .75rem; align-items: center; }
+.actions form { margin: 0; }
+a.button { display: inline-block; padding: .35rem .75rem; color: var(--accent-fg); background: var(--accent); border-radius: 6px; text-decoration: none; }
+td.num, th.num { text-align: right; white-space: nowrap; }
+button.copy { min-width: 7rem; }
+.link { font: 1rem var(--mono); word-break: break-all; user-select: all; padding: .5rem .75rem; background: var(--card); border: 1px solid var(--line); border-radius: 6px; }
+.code { color: var(--heading); font: 2rem var(--mono); letter-spacing: .1em; user-select: all; }
+dl { display: grid; grid-template-columns: max-content 1fr; gap: .25rem 1rem; }
+dt { color: var(--muted); }
+dd { margin: 0; }
+/* QR code on the "session created" page: an inline SVG on a card like the
+   create form. The modules take a darkened accent so they stay readable on
+   the light tile; the tile stays light in dark mode too, because not every
+   scanner reads light-on-dark codes. A theme can set --qr-fg and --qr-bg. */
+:root {
+  --qr-fg: color-mix(in oklab, var(--accent), #000 45%);
+  --qr-bg: #ffffff;
+}
+figure.qr { display: inline-flex; flex-direction: column; align-items: center; gap: .75rem; margin: 1rem 0; padding: 1rem; background: var(--card); border: 1px solid var(--line); border-radius: 10px; }
+figure.qr svg { display: block; width: 260px; height: 260px; border-radius: 6px; }
+figure.qr .qr-fg { fill: var(--qr-fg); }
+figure.qr .qr-bg { fill: var(--qr-bg); }
+figure.qr figcaption { margin: 0; }
+figure.qr a { display: inline-block; padding: .35rem .75rem; color: var(--accent-fg); background: var(--accent); border-radius: 6px; text-decoration: none; }
+ul.people { margin: 0; padding-left: 1.1rem; }
+.sharing { color: var(--accent); font-size: .85rem; }
+.join-now { display: inline-block; margin-left: .5rem; }
