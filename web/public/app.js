@@ -151,7 +151,7 @@
     $("lobby").hidden = true;
     $("room").hidden = false;
     $("room-label").textContent = info.label;
-    document.title = info.label + " · Screen share";
+    document.title = info.label + " · ScreenShare";
     expiresAt = new Date(info.expiresAt);
     updateEnds();
     endsTimer = setInterval(updateEnds, 30000);
@@ -223,7 +223,7 @@
     $("stage").classList.remove("focus");
     $("empty").hidden = false;
     room = null;
-    document.title = "Screen share";
+    document.title = "ScreenShare";
     if (leaving) {
       showLobby("name", "You left the session. Join again with the button above.");
       return;
