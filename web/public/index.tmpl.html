@@ -54,22 +54,25 @@
 </div>
 
 <div id="room" hidden>
-  <header class="bar">
+  <p id="room-notice" class="notice" role="status" hidden></p>
+  <div id="stage">
+    <p id="empty" class="muted">Nobody is sharing yet. Press <strong>Share screen</strong> to show yours.</p>
+  </div>
+  <footer class="bar">
+    {{- if .Brand.Has "logo.png"}}
+    <img class="bar-logo" src="/branding/logo.png" alt="">
+    {{- end}}
     <div class="title">
       <strong id="room-label"></strong>
       <span id="room-ends" class="muted"></span>
     </div>
-    <ul id="people" aria-label="In the session"></ul>
+    <ul id="shares" aria-label="Shared screens"></ul>
     <div class="controls">
       <button id="audio-start" type="button" hidden>Turn on sound</button>
       <button id="share" type="button">Share screen</button>
       <button id="leave" type="button" class="secondary">Leave</button>
     </div>
-  </header>
-  <p id="room-notice" class="notice" role="status" hidden></p>
-  <div id="stage">
-    <p id="empty" class="muted">Nobody is sharing yet. Press <strong>Share screen</strong> to show yours.</p>
-  </div>
+  </footer>
 </div>
 </body>
 </html>

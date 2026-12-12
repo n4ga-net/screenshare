@@ -115,7 +115,7 @@ button.link { padding: 0; color: var(--muted); background: none; text-decoration
 .muted { color: var(--muted); }
 section .muted { margin-bottom: 0; font-size: .9rem; }
 
-/* Room: a bar on top and the shared screens below. */
+/* Room: the shared screens, with a bar below them. */
 #room { display: flex; flex-direction: column; height: 100svh; }
 .bar {
   display: flex;
@@ -124,22 +124,54 @@ section .muted { margin-bottom: 0; font-size: .9rem; }
   gap: .5rem 1rem;
   padding: .6rem 1rem;
   background: var(--card);
-  border-bottom: 1px solid var(--line);
+  border-top: 1px solid var(--line);
 }
-.bar .title { display: flex; flex-direction: column; line-height: 1.25; }
+.bar-logo { display: block; width: auto; height: 2.25rem; }
+.bar .title { display: flex; flex-direction: column; line-height: 1.25; min-width: 0; }
 .bar .title strong { color: var(--heading); }
 .bar .title .muted { font-size: .85rem; }
-#people { display: flex; flex-wrap: wrap; gap: .35rem; flex: 1; margin: 0; padding: 0; list-style: none; }
-#people li {
-  padding: .1rem .55rem;
-  font-size: .85rem;
-  background: var(--field);
-  border: 1px solid var(--line);
-  border-radius: 999px;
+
+/* One live thumbnail per shared screen; clicking one shows it big. */
+#shares {
+  display: flex;
+  gap: .5rem;
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  padding: .15rem;
+  overflow-x: auto;
+  list-style: none;
 }
-#people li.sharing { border-color: var(--accent); }
-#people li.me { font-weight: 600; }
-.controls { display: flex; gap: .5rem; margin-left: auto; }
+#shares button {
+  position: relative;
+  display: block;
+  width: 8.5rem;
+  aspect-ratio: 16 / 9;
+  padding: 0;
+  overflow: hidden;
+  background: var(--screen-bg);
+  border: 2px solid var(--line);
+  border-radius: 8px;
+}
+#shares button:hover { border-color: var(--focus); }
+#shares button[aria-pressed="true"] { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+#shares video { display: block; width: 100%; height: 100%; object-fit: contain; pointer-events: none; }
+#shares .name {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  overflow: hidden;
+  padding: .05rem .4rem;
+  font-size: .75rem;
+  color: #fff;
+  text-align: left;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  background: rgba(0, 0, 0, .6);
+}
+
+.controls { display: flex; align-items: center; gap: .5rem; margin-left: auto; }
 .notice { margin: 0; padding: .5rem 1rem; text-align: center; background: var(--field); border-bottom: 1px solid var(--line); }
 #stage {
   flex: 1;
@@ -186,13 +218,14 @@ section .muted { margin-bottom: 0; font-size: .9rem; }
 .tile:fullscreen { border: 0; border-radius: 0; }
 .tile:fullscreen video { cursor: default; }
 
-/* One screen picked: it fills the stage and the rest line up beside it. */
-#stage.focus { grid-template-columns: 1fr 14rem; grid-auto-rows: 8.5rem; }
-#stage.focus .tile.focused { grid-column: 1; grid-row: 1 / span 100; }
+/* One screen picked: it fills the stage; the others stay in the bar. */
+#stage.focus { grid-template-columns: 1fr; grid-auto-rows: 1fr; }
+#stage.focus .tile:not(.focused) { display: none; }
 #stage.focus .tile.focused video { cursor: zoom-out; }
-#stage.focus .tile:not(.focused) { grid-column: 2; }
+
+/* Narrow screens: the thumbnails get a row of their own. */
 @media (max-width: 50rem) {
-  #stage.focus { grid-template-columns: 1fr; grid-auto-rows: 7rem; }
-  #stage.focus .tile.focused { grid-column: 1; grid-row: auto; min-height: 60svh; }
-  #stage.focus .tile:not(.focused) { grid-column: 1; }
+  #shares { order: 1; flex-basis: 100%; }
+  #shares:empty { display: none; }
+  .bar-logo { height: 1.75rem; }
 }
