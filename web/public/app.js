@@ -20,6 +20,7 @@
   let leaving = false;
   let endsTimer = null;
   let expiresAt = null;
+  let focusedKey = null; // the share shown big, or null for all of them
 
   // ---- Lobby ----------------------------------------------------------
 
@@ -171,6 +172,7 @@
       video.playsInline = true;
       video.muted = true; // the sound comes from the audio track
       if (old) old.replaceWith(video); else tile.prepend(video);
+      setThumbVideo(participant.identity, participant.name || participant.identity, track.attach());
     } else if (track.source === Track.Source.ScreenShareAudio) {
       const tile = ensureTile(participant.identity, participant.name || participant.identity, false);
       const audio = track.attach();
@@ -203,6 +205,7 @@
       video.muted = true;
       const old = tile.querySelector("video");
       if (old) old.replaceWith(video); else tile.prepend(video);
+      setThumbVideo("local", "You", pub.track.attach());
     }
     updateShareButton();
     renderPeople();
@@ -220,7 +223,10 @@
   function onDisconnected(reason) {
     clearInterval(endsTimer);
     for (const tile of document.querySelectorAll("#stage .tile")) tile.remove();
+    $("shares").replaceChildren();
+    focusedKey = null;
     $("stage").classList.remove("focus");
+    $("people-box").open = false;
     $("empty").hidden = false;
     room = null;
     document.title = "ScreenShare";
@@ -290,7 +296,7 @@
     if (document.fullscreenEnabled) caption.append(full);
 
     tile.append(caption);
-    tile.addEventListener("click", () => toggleFocus(tile));
+    tile.addEventListener("click", () => toggleFocus(key));
     $("stage").append(tile);
     $("empty").hidden = true;
     return tile;
@@ -304,24 +310,67 @@
   }
 
   function removeTile(key) {
+    const thumb = findThumb(key);
+    if (thumb) thumb.remove();
     const tile = findTile(key);
-    if (!tile) return;
-    if (tile.classList.contains("focused")) $("stage").classList.remove("focus");
-    tile.remove();
+    if (tile) tile.remove();
+    if (focusedKey === key) setFocus(null);
     $("empty").hidden = !!document.querySelector("#stage .tile");
   }
 
-  // Clicking a screen makes it big; clicking it again puts it back.
-  function toggleFocus(tile) {
-    const stage = $("stage");
-    const was = tile.classList.contains("focused");
-    for (const t of stage.querySelectorAll(".tile.focused")) t.classList.remove("focused");
-    if (!was && stage.querySelectorAll(".tile").length > 1) {
-      tile.classList.add("focused");
-      stage.classList.add("focus");
-    } else {
-      stage.classList.remove("focus");
+  // Clicking a screen or its thumbnail shows it big, with the others only
+  // in the bar; clicking it again shows all of them.
+  function toggleFocus(key) {
+    setFocus(focusedKey === key ? null : key);
+  }
+
+  function setFocus(key) {
+    focusedKey = key && findTile(key) ? key : null;
+    for (const t of document.querySelectorAll("#stage .tile")) {
+      t.classList.toggle("focused", t.dataset.key === focusedKey);
     }
+    $("stage").classList.toggle("focus", !!focusedKey);
+    for (const li of $("shares").children) {
+      li.firstChild.setAttribute("aria-pressed", String(li.dataset.key === focusedKey));
+    }
+  }
+
+  // ---- Thumbnails in the bar --------------------------------------------
+
+  function findThumb(key) {
+    for (const li of $("shares").children) {
+      if (li.dataset.key === key) return li;
+    }
+    return null;
+  }
+
+  // Each thumbnail plays its own small copy of the screen. LiveKit sends
+  // the layer the largest visible copy needs, so a screen shown only here
+  // costs a low-resolution stream.
+  function setThumbVideo(key, label, video) {
+    let li = findThumb(key);
+    if (!li) {
+      li = document.createElement("li");
+      li.dataset.key = key;
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.title = key === "local" ? "Your screen" : label + "'s screen";
+      btn.setAttribute("aria-pressed", "false");
+      const name = document.createElement("span");
+      name.className = "name";
+      name.textContent = label;
+      btn.append(name);
+      btn.addEventListener("click", () => toggleFocus(key));
+      li.append(btn);
+      if (key === "local") $("shares").prepend(li); else $("shares").append(li);
+    }
+    const btn = li.firstChild;
+    video.playsInline = true;
+    video.muted = true;
+    video.tabIndex = -1;
+    const old = btn.querySelector("video");
+    if (old) old.replaceWith(video); else btn.prepend(video);
+    setFocus(focusedKey);
   }
 
   // ---- Bar --------------------------------------------------------------
@@ -341,6 +390,7 @@
       list.append(li);
     };
     add(room.localParticipant, true);
+    $("people-count").textContent = String(room.remoteParticipants.size + 1);
     const others = [...room.remoteParticipants.values()]
       .sort((a, b) => (a.name || "").localeCompare(b.name || ""));
     for (const p of others) add(p, false);
