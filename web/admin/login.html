@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="referrer" content="no-referrer">
-<title>Sign in: screenshare admin{{with .Brand.SiteName}} · {{.}}{{end}}</title>
+<title>Sign in: Screen share admin{{with .Brand.SiteName}} · {{.}}{{end}}</title>
 {{- if .Brand.Has "favicon.png"}}
 <link rel="icon" type="image/png" href="/branding/favicon.png">
 {{- end}}
@@ -15,7 +15,7 @@
 </head>
 <body>
 <main class="narrow">
-<header>{{if .Brand.Has "logo.png"}}<img class="logo" src="/branding/logo.png" alt="">{{end}}<h1>screenshare admin</h1></header>
+<header>{{if .Brand.Has "logo.png"}}<img class="logo" src="/branding/logo.png" alt="">{{end}}<h1>Screen share admin</h1></header>
 {{with .Error}}<p class="error" role="alert">{{.}}</p>{{end}}
 <form method="post" action="/login" class="signin">
   <label>Username <input name="username" autocomplete="username" required autofocus value="{{.User}}"></label>

@@ -1,15 +1,18 @@
 name: Release image
 
-# Pushing a tag like v1.2.3 publishes ghcr.io/n4ga-net/screenshare:1.2.3.
+# Publishing a GitHub release tagged like v1.2.3 publishes
+# ghcr.io/n4ga-net/screenshare:1.2.3 (and latest). Pushing a tag alone doesn't.
 on:
-  push:
-    tags: ["v[0-9]+.[0-9]+.[0-9]+"]
+  release:
+    types: [published]
 
 permissions:
   contents: read
 
 jobs:
   publish:
+    # Only vX.Y.Z releases; drafts never trigger "published".
+    if: ${{ !github.event.release.prerelease && startsWith(github.event.release.tag_name, 'v') }}
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -40,4 +43,4 @@ jobs:
           push: true
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
-          build-args: VERSION=${{ github.ref_name }}
+          build-args: VERSION=${{ github.event.release.tag_name }}
