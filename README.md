@@ -117,7 +117,11 @@ read once at start and served under `/branding/` on both ports. `theme.css`
 loads after the built-in styles and can override the CSS variables in
 `web/public/app.css` (the same ones filedrop uses, so one theme fits both).
 The QR code puts the square icon (or the logo) in its middle when the link
-is short enough.
+is short enough. `--qr-fg` (modules) and `--qr-bg` (background) in
+`theme.css` colour it on the page; set as plain hex colours (`#rgb` or
+`#rrggbb`, not inside `@media`) they also colour the PNG download, which is
+otherwise black on white. Light modules on a dark background don't scan in
+every reader.
 
 ## Development
 

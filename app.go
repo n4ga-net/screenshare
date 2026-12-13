@@ -6,7 +6,6 @@ import (
 	"encoding/json"
 	"errors"
 	"html/template"
-	"image"
 	"io"
 	"log/slog"
 	"mime"
@@ -27,8 +26,8 @@ type app struct {
 	adminSess *adminSessions
 	tmpl      *template.Template
 	brand     *Branding
-	qrLogo    image.Image // middle of QR codes; nil for none
-	index     []byte      // the rendered public page
+	qr        qrStyle // QR codes' colours and middle icon
+	index     []byte  // the rendered public page
 
 	adminUserHash [32]byte
 	adminPassHash [32]byte
@@ -64,7 +63,7 @@ func newApp(cfg Config, log *slog.Logger, now func() time.Time) (*app, error) {
 		adminSess:     newAdminSessions(),
 		tmpl:          tmpl,
 		brand:         brand,
-		qrLogo:        qrLogo(brand),
+		qr:            qrStyleFor(brand),
 		index:         index,
 		adminUserHash: sha256.Sum256([]byte(cfg.AdminUser)),
 		adminPassHash: sha256.Sum256([]byte(cfg.AdminPassword)),
