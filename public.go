@@ -24,6 +24,13 @@ var publicFiles embed.FS
 //go:embed web/vendor
 var vendorFiles embed.FS
 
+// thirdPartyNotices holds the licence texts of the code this app ships
+// (Go, its modules, and the LiveKit client every visitor's browser gets).
+// The image build generates it; the committed file is a placeholder.
+//
+//go:embed web/notices/THIRD_PARTY_NOTICES.txt
+var thirdPartyNotices []byte
+
 var livekitClientJS, _ = vendorFiles.ReadFile("web/vendor/livekit-client.umd.js")
 
 // connect-src 'self' covers the same-origin wss:// signalling socket.
@@ -53,6 +60,7 @@ func (a *app) publicHandler() http.Handler {
 	}
 	a.brand.register(mux)
 	mux.HandleFunc("GET /healthz", healthz)
+	mux.Handle("GET /third-party-notices.txt", serveBytes(thirdPartyNotices, "text/plain; charset=utf-8"))
 	mux.HandleFunc("POST /api/join", a.handleJoin)
 	rtc := a.rtcProxy()
 	mux.Handle("GET /rtc", rtc)

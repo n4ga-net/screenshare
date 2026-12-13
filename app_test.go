@@ -636,3 +636,17 @@ func TestStorePersists(t *testing.T) {
 		t.Fatalf("after reopening: %+v %v", got, ok)
 	}
 }
+
+func TestThirdPartyNotices(t *testing.T) {
+	e := newTestEnv(t)
+	res, err := http.Get(e.public.URL + "/third-party-notices.txt")
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, _ := io.ReadAll(res.Body)
+	res.Body.Close()
+	if res.StatusCode != http.StatusOK || !strings.HasPrefix(res.Header.Get("Content-Type"), "text/plain") ||
+		!strings.Contains(string(b), "MIT") {
+		t.Fatalf("notices: %d %q\n%s", res.StatusCode, res.Header.Get("Content-Type"), b)
+	}
+}

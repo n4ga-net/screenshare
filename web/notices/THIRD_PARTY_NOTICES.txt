@@ -1,0 +1,6 @@
+screenshare is MIT licensed (see LICENSE in n4ga-net/screenshare).
+
+This is a development build. The image build replaces this file with the
+licence texts of Go, every Go module compiled in, and every package the
+LiveKit browser client bundles (scripts/go-notices.sh,
+scripts/npm-notices.mjs).

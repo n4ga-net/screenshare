@@ -123,6 +123,21 @@ is short enough. `--qr-fg` (modules) and `--qr-bg` (background) in
 otherwise black on white. Light modules on a dark background don't scan in
 every reader.
 
+## Licence
+
+MIT, see [LICENSE](LICENSE).
+
+The image also ships other people's code: Go's standard library and
+runtime, the Go modules compiled in (`rsc.io/qr`), and the LiveKit browser
+client with the packages it bundles (Apache-2.0, MIT, BSD-3-Clause and
+0BSD). Their licence texts are in the image at
+`/licenses/THIRD_PARTY_NOTICES.txt`, and the join page serves them at
+`/third-party-notices.txt`, since every visitor's browser gets the client.
+The image build generates the file (`scripts/go-notices.sh`,
+`scripts/npm-notices.mjs`) and fails if a dependency has no licence text;
+`licenses/npm/` holds texts for packages that don't ship one. A plain
+`go build` serves a placeholder.
+
 ## Development
 
 ```sh
