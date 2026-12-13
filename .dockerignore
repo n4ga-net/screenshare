@@ -5,5 +5,8 @@
 !web/
 !package.json
 !package-lock.json
+!LICENSE
+!scripts/
+!licenses/
 *_test.go
 web/vendor/*.js
