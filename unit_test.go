@@ -120,7 +120,7 @@ func TestOldSessionsLoad(t *testing.T) {
 	if !ok || s.Code != "" || s.Name() != "Game night" {
 		t.Fatalf("old session: %+v %v", s, ok)
 	}
-	if _, n, _ := st.Create(time.Hour, 5); n.Name() != n.ID || n.Code == "" {
+	if _, n, _ := st.Create(time.Hour, 5, false); n.Name() != n.ID || n.Code == "" {
 		t.Fatalf("new session: %+v", n)
 	}
 }

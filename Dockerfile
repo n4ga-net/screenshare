@@ -14,7 +14,8 @@ COPY go.mod go.sum ./
 RUN go mod download && go mod verify
 COPY *.go ./
 COPY web ./web
-COPY --from=web /web/node_modules/livekit-client/dist/livekit-client.umd.js ./web/vendor/
+COPY --from=web /web/node_modules/livekit-client/dist/livekit-client.umd.js \
+     /web/node_modules/livekit-client/dist/livekit-client.e2ee.worker.js ./web/vendor/
 # The third-party notices: Go and the compiled-in modules, then the
 # browser client's packages. Served at /third-party-notices.txt and kept
 # in /licenses in the image.

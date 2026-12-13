@@ -31,9 +31,22 @@ site's logo, icons and colours are provided at run time (see
   to LiveKit; nothing else is forwarded.
 - **Media:** the screens themselves (WebRTC) go between the browsers and
   LiveKit directly, on LiveKit's UDP port (with its TCP port as a
-  fallback), not through this app or any HTTP proxy.
+  fallback), not through this app or any HTTP proxy. WebRTC always
+  encrypts them on the way (DTLS-SRTP), but LiveKit can read what it
+  relays unless the session is end-to-end encrypted.
+- **End-to-end encryption (on by default):** an encrypted session has a
+  second random value, its key (26 characters, 130 bits), and its link is
+  `https://screenshare.example.com/#<code>.<key>`. The page sends only the
+  code to `/api/join` and derives the media key from the key with
+  LiveKit's client (AES-GCM, in a worker at `/livekit-e2ee-worker.js`), so
+  LiveKit, proxies and Cloudflare only ever see ciphertext. Joining needs
+  the full link, the QR code, or the code and key typed in; the code alone
+  is refused with an explanation. Browsers without encoded-transform
+  support (anything older than Chrome/Edge 86, Safari 15.4 or Firefox 117)
+  are told to update. The admin can untick it per session.
 - **Admin port (8081):** sign in with the admin username and password,
-  create sessions (how long, max people; each goes by its unique ID),
+  create sessions (how long, max people, end-to-end encrypted or not;
+  each goes by its unique ID),
   show an open session's link, QR code and code again, see who is in
   each open session and who is sharing, end a session early, and remove
   ended sessions from the history, one at a time or all at once. The session ends
@@ -58,6 +71,7 @@ The public port is meant to face the internet; the admin port is not.
 | What a token allows | One room; subscribe to everything; publish only `screen_share` and `screen_share_audio` (no camera, microphone or data messages); no metadata changes and no room admin rights. Each join gets a random identity. |
 | LiveKit's admin API | Only `/rtc` (signalling) is forwarded from the public port. LiveKit's `/twirp` room API is called by the app over the cluster network and is never exposed. Cookies aren't forwarded, and LiveKit gets the client address the app resolved, not a header the client sent. |
 | Display names | Control and invisible formatting characters (e.g. right-to-left override) are removed and names are capped at 40 characters. The page only ever sets `textContent`; the admin page uses `html/template`. |
+| Reading the screens on the server | End-to-end encrypted sessions (the default) encrypt every frame in the browser with a key that is only in the link's fragment and the admin page: it's never sent over the public port or to LiveKit, so LiveKit, its host's network and any proxy see ciphertext. The app keeps the key in `state.json` next to the code so the admin page can show the link again; someone who can read that file could decrypt captured media for sessions still open. Unencrypted sessions are still encrypted on the wire (DTLS-SRTP) but readable by LiveKit. |
 | A leaked link | Anyone with it can join until the session ends, so keep sessions short and end them when done. Rooms have a participant limit, and joins per session are rate limited (30 at once, then 1 a second) so a leaked link can't hammer LiveKit. |
 | CSRF and clickjacking | `POST /api/join` needs a JSON body and passes Go's `CrossOriginProtection`; admin forms pass it too. Pages send a strict CSP (scripts, styles and connections to this origin only, no inline), `frame-ancestors 'none'` and `X-Frame-Options: DENY`. `Permissions-Policy` allows only display capture, fullscreen and autoplay on the public page, and denies camera and microphone. |
 | Forged client IPs | `X-Forwarded-For` and `CF-Connecting-IP` are only believed when they arrive through the configured proxies. |

@@ -32,6 +32,8 @@ a { color: var(--accent); }
 form.create { display: flex; flex-wrap: wrap; gap: 1rem; align-items: end; padding: 1rem; background: var(--card); border: 1px solid var(--line); border-radius: 10px; }
 form.create label { display: flex; flex-direction: column; gap: .25rem; }
 .pair { display: flex; gap: .25rem; }
+form.create label.check { flex-direction: row; align-items: center; gap: .4rem; align-self: center; }
+form.create label.check input { width: auto; margin: 0; }
 input, select, button { font: inherit; padding: .35rem .5rem; color: var(--fg); background: var(--field); border: 1px solid var(--line); border-radius: 6px; }
 input[type=number] { width: 6rem; }
 button { color: var(--accent-fg); background: var(--accent); border: 0; cursor: pointer; }
@@ -74,4 +76,5 @@ figure.qr figcaption { margin: 0; }
 figure.qr a { display: inline-block; padding: .35rem .75rem; color: var(--accent-fg); background: var(--accent); border-radius: 6px; text-decoration: none; }
 ul.people { margin: 0; padding-left: 1.1rem; }
 .sharing { color: var(--accent); font-size: .85rem; }
+.tag { display: inline-block; padding: 0 .4rem; border: 1px solid var(--line); border-radius: 999px; font-size: .75rem; color: var(--muted); }
 .join-now { display: inline-block; margin-left: .5rem; }

@@ -6,6 +6,7 @@ import (
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/json"
+	"fmt"
 	"io"
 	"log/slog"
 	"net"
@@ -226,7 +227,7 @@ func (e *testEnv) join(t *testing.T, code, name string) (*http.Response, map[str
 
 func TestJoin(t *testing.T) {
 	e := newTestEnv(t)
-	code, s, err := e.a.store.Create(4*time.Hour, 8)
+	code, s, err := e.a.store.Create(4*time.Hour, 8, false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -268,7 +269,7 @@ func TestJoin(t *testing.T) {
 
 func TestJoinRefusals(t *testing.T) {
 	e := newTestEnv(t)
-	code, s, _ := e.a.store.Create(time.Hour, 5)
+	code, s, _ := e.a.store.Create(time.Hour, 5, false)
 
 	if res, _ := e.join(t, code, ""); res.StatusCode != http.StatusBadRequest {
 		t.Errorf("empty name: %d", res.StatusCode)
@@ -281,7 +282,7 @@ func TestJoinRefusals(t *testing.T) {
 	if res, _ := e.join(t, code, "Bob"); res.StatusCode != http.StatusGone {
 		t.Errorf("ended: %d", res.StatusCode)
 	}
-	code2, _, _ := e.a.store.Create(time.Hour, 5)
+	code2, _, _ := e.a.store.Create(time.Hour, 5, false)
 	e.clock.Add(time.Hour)
 	if res, _ := e.join(t, code2, "Bob"); res.StatusCode != http.StatusGone {
 		t.Errorf("expired: %d", res.StatusCode)
@@ -303,7 +304,7 @@ func TestJoinRefusals(t *testing.T) {
 
 func TestJoinLiveKitDown(t *testing.T) {
 	e := newTestEnv(t)
-	code, _, _ := e.a.store.Create(time.Hour, 5)
+	code, _, _ := e.a.store.Create(time.Hour, 5, false)
 	e.lk.setFail(true)
 	if res, _ := e.join(t, code, "Bob"); res.StatusCode != http.StatusServiceUnavailable {
 		t.Errorf("LiveKit down: %d", res.StatusCode)
@@ -558,9 +559,9 @@ func TestAdmin(t *testing.T) {
 	if _, ok := e.a.store.Get(s.ID); ok || res.Request.URL.Path != "/" {
 		t.Errorf("removing an ended session: %d %s", res.StatusCode, res.Request.URL.Path)
 	}
-	_, s2, _ := e.a.store.Create(time.Hour, 5)
-	_, s3, _ := e.a.store.Create(time.Hour, 5)
-	_, open, _ := e.a.store.Create(2*time.Hour, 5)
+	_, s2, _ := e.a.store.Create(time.Hour, 5, false)
+	_, s3, _ := e.a.store.Create(time.Hour, 5, false)
+	_, open, _ := e.a.store.Create(2*time.Hour, 5, false)
 	e.clock.Add(time.Hour)
 	e.a.closeEnded(t.Context())
 	c = adminClient(t, e) // an hour idle signs the admin out
@@ -578,7 +579,7 @@ func TestAdmin(t *testing.T) {
 
 func TestJanitorClosesExpired(t *testing.T) {
 	e := newTestEnv(t)
-	_, s, _ := e.a.store.Create(time.Hour, 5)
+	_, s, _ := e.a.store.Create(time.Hour, 5, false)
 	ctx := t.Context()
 	e.a.closeEnded(ctx)
 	if n := len(e.lk.callsTo("DeleteRoom")); n != 0 {
@@ -618,7 +619,7 @@ func TestStorePersists(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	code, sess, _ := s1.Create(time.Hour, 5)
+	code, sess, _ := s1.Create(time.Hour, 5, true)
 	s1.End(sess.ID)
 	b, _ := os.ReadFile(filepath.Join(dir, "state.json"))
 	if !strings.Contains(string(b), code) {
@@ -632,7 +633,7 @@ func TestStorePersists(t *testing.T) {
 		t.Fatal(err)
 	}
 	got, ok := s2.Lookup(code)
-	if !ok || got.ID != sess.ID || got.EndedAt == nil {
+	if !ok || got.ID != sess.ID || got.EndedAt == nil || got.E2EEKey != sess.E2EEKey || !got.Encrypted() {
 		t.Fatalf("after reopening: %+v %v", got, ok)
 	}
 }
@@ -648,5 +649,79 @@ func TestThirdPartyNotices(t *testing.T) {
 	if res.StatusCode != http.StatusOK || !strings.HasPrefix(res.Header.Get("Content-Type"), "text/plain") ||
 		!strings.Contains(string(b), "MIT") {
 		t.Fatalf("notices: %d %q\n%s", res.StatusCode, res.Header.Get("Content-Type"), b)
+	}
+}
+
+func TestAdminE2EE(t *testing.T) {
+	e := newTestEnv(t)
+	c := adminClient(t, e)
+
+	// The new-session form has encryption on by default.
+	res, _ := c.Get(e.admin.URL + "/")
+	b, _ := io.ReadAll(res.Body)
+	res.Body.Close()
+	if !strings.Contains(string(b), `name="e2ee" type="checkbox" checked`) {
+		t.Fatalf("encryption isn't on by default:\n%s", b)
+	}
+
+	res, err := c.PostForm(e.admin.URL+"/sessions", url.Values{"ttl": {"1"}, "ttl_unit": {"h"}, "participants": {"4"}, "e2ee": {"on"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, _ = io.ReadAll(res.Body)
+	res.Body.Close()
+	s := e.a.store.List()[0]
+	if !s.Encrypted() || len(s.E2EEKey) != e2eeKeyLen {
+		t.Fatalf("session key %q", s.E2EEKey)
+	}
+	page := string(b)
+	if !strings.Contains(page, "https://screenshare.example.com/#"+s.Code+"."+s.E2EEKey) ||
+		!strings.Contains(page, formatCode(s.Code)+"."+formatCode(s.E2EEKey)) || !strings.Contains(page, "End-to-end encrypted") {
+		t.Fatalf("session page lacks the key:\n%s", page)
+	}
+	res, _ = c.Get(e.admin.URL + "/")
+	b, _ = io.ReadAll(res.Body)
+	res.Body.Close()
+	if !strings.Contains(string(b), `class="tag" title="End-to-end encrypted"`) {
+		t.Error("the list doesn't mark the session as encrypted")
+	}
+
+	// Joining tells the page to encrypt, but never sends the key.
+	res, out := e.join(t, s.Code, "Bob")
+	if res.StatusCode != http.StatusOK || out["e2ee"] != true {
+		t.Fatalf("join: %d %v", res.StatusCode, out)
+	}
+	raw, _ := json.Marshal(out)
+	if strings.Contains(string(raw), s.E2EEKey) {
+		t.Fatal("the join response contains the key")
+	}
+	for _, call := range e.lk.calls {
+		if strings.Contains(fmt.Sprint(call.Body), s.E2EEKey) {
+			t.Fatalf("LiveKit got the key: %+v", call)
+		}
+	}
+
+	// Unticked, the session isn't encrypted and the link has no key.
+	res, _ = c.PostForm(e.admin.URL+"/sessions", url.Values{"ttl": {"1"}, "ttl_unit": {"h"}, "participants": {"4"}})
+	b, _ = io.ReadAll(res.Body)
+	res.Body.Close()
+	var plain Session
+	for _, x := range e.a.store.List() {
+		if x.ID != s.ID {
+			plain = x
+		}
+	}
+	if plain.Encrypted() || !strings.Contains(string(b), "https://screenshare.example.com/#"+plain.Code+"<") {
+		t.Fatalf("unencrypted session %+v", plain)
+	}
+	if _, out := e.join(t, plain.Code, "Carol"); out["e2ee"] != nil {
+		t.Errorf("unencrypted join says e2ee: %v", out)
+	}
+
+	// The page may start the encryption worker.
+	res, _ = e.public.Client().Get(e.public.URL + "/")
+	res.Body.Close()
+	if !strings.Contains(res.Header.Get("Content-Security-Policy"), "worker-src 'self'") {
+		t.Error("CSP doesn't allow the encryption worker")
 	}
 }

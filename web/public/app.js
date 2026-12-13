@@ -4,6 +4,11 @@
 // server), is kept in sessionStorage so a reload rejoins, and is swapped at
 // /api/join for a LiveKit token. LiveKit's signalling runs on this same
 // origin (/rtc), and the media goes to LiveKit directly.
+//
+// An end-to-end encrypted session's link carries its key after the code
+// (#CODE.KEY). Only the code goes to /api/join; the key stays in this page,
+// which encrypts and decrypts every media frame with it in a worker, so
+// LiveKit only ever relays ciphertext.
 
 (() => {
   const LK = window.LivekitClient;
@@ -21,6 +26,8 @@
   let endsTimer = null;
   let expiresAt = null;
   let focusedKey = null; // the share shown big, or null for all of them
+  let e2eeWorker = null;
+  let encrypted = false;
 
   // ---- Lobby ----------------------------------------------------------
 
@@ -35,6 +42,21 @@
   }
   function storeName(name) {
     try { localStorage.setItem(NAME_KEY, name); } catch (e) { /* private mode */ }
+  }
+
+  // splitCode separates "CODE.KEY" (or a whole pasted link) into the code,
+  // which goes to the server, and the encryption key, which never does.
+  // The key is normalized like a code: case, dashes and spaces don't
+  // matter, and O reads as 0, I and L as 1.
+  function splitCode(value) {
+    let v = value.trim();
+    const hash = v.indexOf("#");
+    if (hash >= 0) v = v.slice(hash + 1);
+    const dot = v.indexOf(".");
+    if (dot < 0) return { code: v, key: "" };
+    const key = v.slice(dot + 1).toUpperCase().replace(/[^0-9A-Z]/g, "")
+      .replace(/O/g, "0").replace(/[IL]/g, "1");
+    return { code: v.slice(0, dot), key };
   }
 
   function showLobby(step, error) {
@@ -65,9 +87,9 @@
 
   $("code-form").addEventListener("submit", (e) => {
     e.preventDefault();
-    const code = $("code").value.trim();
-    if (!code) return;
-    storeCode(code);
+    const code = splitCode($("code").value);
+    if (!code.code) return;
+    storeCode(code.key ? code.code + "." + code.key : code.code);
     showLobby("name");
   });
 
@@ -91,7 +113,8 @@
     }
   });
 
-  async function join(code, name) {
+  async function join(stored, name) {
+    const { code, key } = splitCode(stored);
     let res, body;
     try {
       res = await fetch("/api/join", {
@@ -114,13 +137,31 @@
       }
       return;
     }
-    await enterRoom(body);
+    if (body.e2ee && !key) {
+      storeCode("");
+      showLobby("code", "This session is end-to-end encrypted, so the code alone can't open it. " +
+        "Open the full link or scan the QR code, or type in the code and key as shown by whoever invited you.");
+      return;
+    }
+    if (body.e2ee && !LK.isE2EESupported()) {
+      showLobby("name", "This browser can't join end-to-end encrypted sessions. " +
+        "Update it, or use a current Chrome, Edge, Firefox or Safari.");
+      return;
+    }
+    await enterRoom(body, body.e2ee ? key : "");
   }
 
   // ---- Room -----------------------------------------------------------
 
-  async function enterRoom(info) {
-    room = new Room({ adaptiveStream: true, dynacast: true });
+  async function enterRoom(info, key) {
+    const options = { adaptiveStream: true, dynacast: true };
+    let keyProvider = null;
+    if (key) {
+      keyProvider = new LK.ExternalE2EEKeyProvider();
+      e2eeWorker = new Worker("/livekit-e2ee-worker.js");
+      options.e2ee = { keyProvider, worker: e2eeWorker };
+    }
+    room = new Room(options);
     leaving = false;
     room
       .on(RoomEvent.TrackSubscribed, onTrackSubscribed)
@@ -131,13 +172,20 @@
       .on(RoomEvent.AudioPlaybackStatusChanged, updateAudioButton)
       .on(RoomEvent.Reconnecting, () => notice("Connection lost. Reconnecting…"))
       .on(RoomEvent.Reconnected, () => notice(""))
+      .on(RoomEvent.EncryptionError, () =>
+        notice("Some video couldn't be decrypted. Everyone needs to have opened the same link."))
       .on(RoomEvent.Disconnected, onDisconnected);
 
     const url = (location.protocol === "https:" ? "wss://" : "ws://") + location.host;
     try {
+      if (keyProvider) {
+        await keyProvider.setKey(key);
+        await room.setE2EEEnabled(true);
+      }
       await room.connect(url, info.token);
     } catch (e) {
       room = null;
+      stopE2EEWorker();
       const full = /full|max(imum)? participants/i.test(String(e && e.message));
       showLobby("name", full
         ? "The session is full."
@@ -150,6 +198,7 @@
     $("room-label").textContent = info.label;
     document.title = info.label + " · ScreenShare";
     expiresAt = new Date(info.expiresAt);
+    encrypted = !!key;
     updateEnds();
     endsTimer = setInterval(updateEnds, 30000);
     $("share").hidden = !canShare;
@@ -219,6 +268,7 @@
     $("stage").classList.remove("focus");
     $("empty").hidden = false;
     room = null;
+    stopE2EEWorker();
     document.title = "ScreenShare";
     if (leaving) {
       showLobby("name", "You left the session. Join again with the button above.");
@@ -379,7 +429,13 @@
     if (!expiresAt) return;
     const t = expiresAt.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
     const sameDay = expiresAt.toDateString() === new Date().toDateString();
-    $("room-ends").textContent = "Ends " + (sameDay ? "at " + t : expiresAt.toLocaleDateString() + " " + t);
+    $("room-ends").textContent = "Ends " + (sameDay ? "at " + t : expiresAt.toLocaleDateString() + " " + t) +
+      (encrypted ? " · end-to-end encrypted" : "");
+  }
+
+  function stopE2EEWorker() {
+    if (e2eeWorker) e2eeWorker.terminate();
+    e2eeWorker = null;
   }
 
   function notice(text) {

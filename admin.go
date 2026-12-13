@@ -160,6 +160,7 @@ type sessionForm struct {
 	TTL          string
 	TTLUnit      string
 	Participants string
+	E2EE         bool
 }
 
 type sessionView struct {
@@ -183,7 +184,7 @@ type indexPage struct {
 }
 
 func (a *app) defaultForm() sessionForm {
-	f := sessionForm{TTLUnit: "h", Participants: strconv.Itoa(a.cfg.DefaultParticipants)}
+	f := sessionForm{TTLUnit: "h", Participants: strconv.Itoa(a.cfg.DefaultParticipants), E2EE: true}
 	switch d := a.cfg.DefaultTTL; {
 	case d%(24*time.Hour) == 0:
 		f.TTL, f.TTLUnit = strconv.Itoa(int(d/(24*time.Hour))), "d"
@@ -263,19 +264,20 @@ func (a *app) adminCreate(w http.ResponseWriter, r *http.Request) {
 		TTL:          strings.TrimSpace(r.PostForm.Get("ttl")),
 		TTLUnit:      r.PostForm.Get("ttl_unit"),
 		Participants: strings.TrimSpace(r.PostForm.Get("participants")),
+		E2EE:         r.PostForm.Get("e2ee") != "",
 	}
 	ttl, participants, err := a.parseSessionForm(f)
 	if err != nil {
 		a.render(w, http.StatusBadRequest, "index.html", a.indexData(r.Context(), f, err.Error()))
 		return
 	}
-	_, s, err := a.store.Create(ttl, participants)
+	_, s, err := a.store.Create(ttl, participants, f.E2EE)
 	if err != nil {
 		a.log.Error("creating session", "err", err)
 		http.Error(w, "internal error", http.StatusInternalServerError)
 		return
 	}
-	a.log.Info("session created", "session", s.ID, "expires", s.ExpiresAt, "maxParticipants", s.MaxParticipants)
+	a.log.Info("session created", "session", s.ID, "expires", s.ExpiresAt, "maxParticipants", s.MaxParticipants, "e2ee", s.Encrypted())
 	http.Redirect(w, r, "/sessions/"+s.ID+"?new=1", http.StatusSeeOther)
 }
 
@@ -302,7 +304,10 @@ func (a *app) adminSession(w http.ResponseWriter, r *http.Request) {
 	}{Brand: a.brand, New: r.URL.Query().Get("new") == "1", Session: s}
 	if s.Code != "" {
 		page.Code = formatCode(s.Code)
-		page.Link = a.sessionLink(s.Code)
+		if s.Encrypted() {
+			page.Code += "." + formatCode(s.E2EEKey)
+		}
+		page.Link = a.sessionLink(s.Code, s.E2EEKey)
 	}
 	if page.Link != "" {
 		var err error
@@ -438,10 +443,15 @@ func humanDuration(d time.Duration) string {
 // code goes in the fragment, which browsers never send to a server, so it
 // stays out of proxy, Cloudflare and access logs; the page reads it and
 // removes it from the address bar. It's written without dashes to keep the
-// link short enough for a QR code with the logo in the middle.
-func (a *app) sessionLink(code string) string {
+// link short enough for a QR code with the logo in the middle. An encrypted
+// session's key follows the code after a dot, so it never reaches a server
+// either: the page sends only the code to /api/join.
+func (a *app) sessionLink(code, key string) string {
 	if a.cfg.PublicURL == "" {
 		return ""
+	}
+	if key != "" {
+		return a.cfg.PublicURL + "/#" + code + "." + key
 	}
 	return a.cfg.PublicURL + "/#" + code
 }

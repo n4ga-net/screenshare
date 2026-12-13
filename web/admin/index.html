@@ -35,9 +35,10 @@
     </span>
   </label>
   <label>Max people <input name="participants" type="number" min="2" max="{{.MaxParticipants}}" required value="{{.Form.Participants}}"></label>
+  <label class="check"><input name="e2ee" type="checkbox"{{if .Form.E2EE}} checked{{end}}> End-to-end encrypted</label>
   <button type="submit">Create session</button>
 </form>
-<p class="muted">At most {{.MaxTTL}} and {{.MaxParticipants}} people per session. When it ends, everyone still in it is disconnected.</p>
+<p class="muted">At most {{.MaxTTL}} and {{.MaxParticipants}} people per session. When it ends, everyone still in it is disconnected. End-to-end encrypted sessions keep the screens unreadable to the server; they need a current browser (Chrome, Edge, Firefox or Safari).</p>
 </section>
 
 <section>
@@ -60,7 +61,7 @@
 <tbody>
 {{range .}}
 <tr class="{{.Status}}">
-  <td>{{if .Label}}<strong>{{.Label}}</strong> <span class="muted id">{{.ID}}</span>{{else}}<span class="id">{{.ID}}</span>{{end}}</td>
+  <td>{{if .Label}}<strong>{{.Label}}</strong> <span class="muted id">{{.ID}}</span>{{else}}<span class="id">{{.ID}}</span>{{end}}{{if .Encrypted}} <span class="tag" title="End-to-end encrypted">encrypted</span>{{end}}</td>
   <td>{{when .CreatedAt}}</td>
   <td>{{if eq .Status "ended"}}ended {{when .EndedAt}}{{else}}{{when .ExpiresAt}}{{end}}</td>
   <td>{{if eq .Status "active"}}

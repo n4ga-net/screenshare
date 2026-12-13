@@ -26,7 +26,8 @@
   {{.SVG}}
   <figcaption><a href="{{.PNG}}" download="Session {{$.Session.ID}} QR.png">Download QR code</a></figcaption>
 </figure>{{end}}
-{{with .Code}}<p>Code, for typing in on the join page:</p>
+{{if .Session.Encrypted}}<p>End-to-end encrypted: the link and QR code carry the key, which never reaches the server. Typing in the code alone won't open it.</p>{{end}}
+{{with .Code}}<p>{{if $.Session.Encrypted}}Code and key{{else}}Code{{end}}, for typing in on the join page:</p>
 <p class="code">{{.}}</p>
 <p><button type="button" class="copy" data-copy="{{.}}">Copy code</button></p>
 <p class="muted">You can show this page again from the session list while the session is open.</p>{{end}}
@@ -34,6 +35,7 @@
   <dt>Session</dt><dd>{{.Session.Name}}</dd>
   <dt>Open until</dt><dd>{{when .Session.ExpiresAt}}</dd>
   <dt>Max people</dt><dd>{{.Session.MaxParticipants}}</dd>
+  <dt>Encryption</dt><dd>{{if .Session.Encrypted}}end to end{{else}}to the server only{{end}}</dd>
 </dl>
 <p><a href="/">Back to sessions</a></p>
 </main>
