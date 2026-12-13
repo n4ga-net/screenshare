@@ -226,7 +226,7 @@ func (e *testEnv) join(t *testing.T, code, name string) (*http.Response, map[str
 
 func TestJoin(t *testing.T) {
 	e := newTestEnv(t)
-	code, s, err := e.a.store.Create("Movie night", 4*time.Hour, 8)
+	code, s, err := e.a.store.Create(4*time.Hour, 8)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -235,7 +235,7 @@ func TestJoin(t *testing.T) {
 	if res.StatusCode != http.StatusOK {
 		t.Fatalf("join: %d %v", res.StatusCode, out)
 	}
-	if out["label"] != "Movie night" {
+	if out["label"] != s.ID { // sessions go by their ID
 		t.Errorf("label %v", out["label"])
 	}
 	c := verifyToken(t, out["token"].(string))
@@ -268,7 +268,7 @@ func TestJoin(t *testing.T) {
 
 func TestJoinRefusals(t *testing.T) {
 	e := newTestEnv(t)
-	code, s, _ := e.a.store.Create("x", time.Hour, 5)
+	code, s, _ := e.a.store.Create(time.Hour, 5)
 
 	if res, _ := e.join(t, code, ""); res.StatusCode != http.StatusBadRequest {
 		t.Errorf("empty name: %d", res.StatusCode)
@@ -281,7 +281,7 @@ func TestJoinRefusals(t *testing.T) {
 	if res, _ := e.join(t, code, "Bob"); res.StatusCode != http.StatusGone {
 		t.Errorf("ended: %d", res.StatusCode)
 	}
-	code2, _, _ := e.a.store.Create("y", time.Hour, 5)
+	code2, _, _ := e.a.store.Create(time.Hour, 5)
 	e.clock.Add(time.Hour)
 	if res, _ := e.join(t, code2, "Bob"); res.StatusCode != http.StatusGone {
 		t.Errorf("expired: %d", res.StatusCode)
@@ -303,7 +303,7 @@ func TestJoinRefusals(t *testing.T) {
 
 func TestJoinLiveKitDown(t *testing.T) {
 	e := newTestEnv(t)
-	code, _, _ := e.a.store.Create("x", time.Hour, 5)
+	code, _, _ := e.a.store.Create(time.Hour, 5)
 	e.lk.setFail(true)
 	if res, _ := e.join(t, code, "Bob"); res.StatusCode != http.StatusServiceUnavailable {
 		t.Errorf("LiveKit down: %d", res.StatusCode)
@@ -453,7 +453,7 @@ func TestAdmin(t *testing.T) {
 	if res.Request.URL.Path != "/login" {
 		t.Fatalf("signed out: ended at %s", res.Request.URL.Path)
 	}
-	res, _ = e.admin.Client().PostForm(e.admin.URL+"/sessions", url.Values{"label": {"x"}, "ttl": {"1"}, "ttl_unit": {"h"}, "participants": {"5"}})
+	res, _ = e.admin.Client().PostForm(e.admin.URL+"/sessions", url.Values{"ttl": {"1"}, "ttl_unit": {"h"}, "participants": {"5"}})
 	res.Body.Close()
 	if res.StatusCode != http.StatusUnauthorized {
 		t.Fatalf("signed-out create: %d", res.StatusCode)
@@ -465,14 +465,15 @@ func TestAdmin(t *testing.T) {
 	}
 
 	c := adminClient(t, e)
-	res, err := c.PostForm(e.admin.URL+"/sessions", url.Values{"label": {"Game night"}, "ttl": {"4"}, "ttl_unit": {"h"}, "participants": {"6"}})
+	res, err := c.PostForm(e.admin.URL+"/sessions", url.Values{"ttl": {"4"}, "ttl_unit": {"h"}, "participants": {"6"}})
 	if err != nil {
 		t.Fatal(err)
 	}
 	b, _ := io.ReadAll(res.Body)
 	res.Body.Close()
 	page := string(b)
-	if res.StatusCode != http.StatusOK || !strings.Contains(page, "https://screenshare.example.com/#") || !strings.Contains(page, `<svg class="qr-code"`) {
+	if res.StatusCode != http.StatusOK || !strings.Contains(page, "Session created") ||
+		!strings.Contains(page, "https://screenshare.example.com/#") || !strings.Contains(page, `<svg class="qr-code"`) {
 		t.Fatalf("created page: %d\n%s", res.StatusCode, page)
 	}
 	sessions := e.a.store.List()
@@ -486,11 +487,36 @@ func TestAdmin(t *testing.T) {
 		t.Fatalf("the link's code %q doesn't open the session", code)
 	}
 
-	// Too long, too many people, no label.
+	if res.Request.URL.Path != "/sessions/"+s.ID {
+		t.Errorf("created page is at %s", res.Request.URL.Path)
+	}
+
+	// The code can be shown again while the session is open.
+	res, _ = c.Get(e.admin.URL + "/sessions/" + s.ID)
+	b, _ = io.ReadAll(res.Body)
+	res.Body.Close()
+	if res.StatusCode != http.StatusOK || !strings.Contains(string(b), "https://screenshare.example.com/#"+code) ||
+		!strings.Contains(string(b), formatCode(code)) || strings.Contains(string(b), "Session created") {
+		t.Errorf("session page: %d\n%s", res.StatusCode, b)
+	}
+	res, _ = c.Get(e.admin.URL + "/")
+	b, _ = io.ReadAll(res.Body)
+	res.Body.Close()
+	if !strings.Contains(string(b), `href="/sessions/`+s.ID+`"`) {
+		t.Errorf("index has no link to the session's code:\n%s", b)
+	}
+
+	// An open session can't be removed from the history.
+	res, _ = c.PostForm(e.admin.URL+"/sessions/"+s.ID+"/remove", nil)
+	res.Body.Close()
+	if _, ok := e.a.store.Get(s.ID); !ok || res.StatusCode != http.StatusConflict {
+		t.Errorf("removing an open session: %d", res.StatusCode)
+	}
+
+	// Too long, too many people.
 	for _, f := range []url.Values{
-		{"label": {"x"}, "ttl": {"8"}, "ttl_unit": {"d"}, "participants": {"6"}},
-		{"label": {"x"}, "ttl": {"1"}, "ttl_unit": {"h"}, "participants": {"26"}},
-		{"label": {" "}, "ttl": {"1"}, "ttl_unit": {"h"}, "participants": {"6"}},
+		{"ttl": {"8"}, "ttl_unit": {"d"}, "participants": {"6"}},
+		{"ttl": {"1"}, "ttl_unit": {"h"}, "participants": {"26"}},
 	} {
 		res, _ := c.PostForm(e.admin.URL+"/sessions", f)
 		res.Body.Close()
@@ -519,11 +545,40 @@ func TestAdmin(t *testing.T) {
 	if res, _ := e.join(t, code, "Bob"); res.StatusCode != http.StatusGone {
 		t.Errorf("join after ending: %d", res.StatusCode)
 	}
+	// Its page now goes back to the list.
+	res, _ = c.Get(e.admin.URL + "/sessions/" + s.ID)
+	res.Body.Close()
+	if res.Request.URL.Path != "/" {
+		t.Errorf("ended session's page ended at %s", res.Request.URL.Path)
+	}
+
+	// Ended sessions can be removed from the history, one or all at once.
+	res, _ = c.PostForm(e.admin.URL+"/sessions/"+s.ID+"/remove", nil)
+	res.Body.Close()
+	if _, ok := e.a.store.Get(s.ID); ok || res.Request.URL.Path != "/" {
+		t.Errorf("removing an ended session: %d %s", res.StatusCode, res.Request.URL.Path)
+	}
+	_, s2, _ := e.a.store.Create(time.Hour, 5)
+	_, s3, _ := e.a.store.Create(time.Hour, 5)
+	_, open, _ := e.a.store.Create(2*time.Hour, 5)
+	e.clock.Add(time.Hour)
+	e.a.closeEnded(t.Context())
+	c = adminClient(t, e) // an hour idle signs the admin out
+	res, _ = c.PostForm(e.admin.URL+"/sessions/remove-ended", nil)
+	res.Body.Close()
+	for _, id := range []string{s2.ID, s3.ID} {
+		if _, ok := e.a.store.Get(id); ok {
+			t.Errorf("remove-ended kept %s", id)
+		}
+	}
+	if _, ok := e.a.store.Get(open.ID); !ok {
+		t.Error("remove-ended removed an open session")
+	}
 }
 
 func TestJanitorClosesExpired(t *testing.T) {
 	e := newTestEnv(t)
-	_, s, _ := e.a.store.Create("x", time.Hour, 5)
+	_, s, _ := e.a.store.Create(time.Hour, 5)
 	ctx := t.Context()
 	e.a.closeEnded(ctx)
 	if n := len(e.lk.callsTo("DeleteRoom")); n != 0 {
@@ -563,11 +618,14 @@ func TestStorePersists(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	code, sess, _ := s1.Create("x", time.Hour, 5)
+	code, sess, _ := s1.Create(time.Hour, 5)
 	s1.End(sess.ID)
 	b, _ := os.ReadFile(filepath.Join(dir, "state.json"))
-	if strings.Contains(string(b), code) {
-		t.Fatal("state.json holds the plain code")
+	if !strings.Contains(string(b), code) {
+		t.Fatal("state.json doesn't keep the code, so the admin page can't show it again")
+	}
+	if fi, err := os.Stat(filepath.Join(dir, "state.json")); err != nil || fi.Mode().Perm() != 0o600 {
+		t.Fatalf("state.json mode %v %v", fi.Mode(), err)
 	}
 	s2, err := OpenStore(dir, now)
 	if err != nil {

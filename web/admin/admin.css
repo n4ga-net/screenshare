@@ -36,6 +36,11 @@ input, select, button { font: inherit; padding: .35rem .5rem; color: var(--fg); 
 input[type=number] { width: 6rem; }
 button { color: var(--accent-fg); background: var(--accent); border: 0; cursor: pointer; }
 button.danger { color: #fff; background: var(--bad); }
+button.secondary { color: var(--fg); background: var(--card); border: 1px solid var(--line); }
+button.secondary:hover { border-color: var(--accent); }
+button.small { padding: .15rem .55rem; font-size: .85rem; font-weight: normal; }
+form.inline { display: inline-block; margin: 0 0 0 .75rem; vertical-align: middle; }
+.id { font-family: var(--mono); font-size: .9rem; }
 table { width: 100%; border-collapse: collapse; }
 th, td { padding: .5rem; text-align: left; vertical-align: top; border-bottom: 1px solid var(--line); }
 th { color: var(--heading); }

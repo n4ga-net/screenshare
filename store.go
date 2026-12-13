@@ -14,12 +14,17 @@ import (
 	"unicode/utf8"
 )
 
-// A Session is one screen-sharing room and the code that opens it. Only a
-// hash of the code is kept.
+// A Session is one screen-sharing room and the code that opens it. Joins
+// look the code up by its hash; the code itself is kept too, so the admin
+// page can show it again while the session is open.
 type Session struct {
-	ID              string     `json:"id"` // 16 hex characters; also names the LiveKit room
-	CodeHash        string     `json:"codeHash"`
-	Label           string     `json:"label"`
+	ID       string `json:"id"` // 16 hex characters; also names the LiveKit room
+	CodeHash string `json:"codeHash"`
+	// Code is the code without dashes. Sessions made before 0.4.0 only have
+	// the hash.
+	Code string `json:"code,omitempty"`
+	// Label is from sessions made before 0.4.0; new ones go by their ID.
+	Label           string     `json:"label,omitempty"`
 	CreatedAt       time.Time  `json:"createdAt"`
 	ExpiresAt       time.Time  `json:"expiresAt"`
 	EndedAt         *time.Time `json:"endedAt,omitempty"` // ended early by the admin
@@ -42,12 +47,22 @@ func (s Session) EndTime() time.Time {
 	return s.ExpiresAt
 }
 
+// Name is what pages call the session: its ID, or the label it was given
+// before 0.4.0.
+func (s Session) Name() string {
+	if s.Label != "" {
+		return s.Label
+	}
+	return s.ID
+}
+
 // RoomName is the session's room in LiveKit.
 func (s Session) RoomName() string { return "screenshare-" + s.ID }
 
-const maxLabelRunes = 60
-
-var errNotFound = errors.New("not found")
+var (
+	errNotFound = errors.New("not found")
+	errOpen     = errors.New("session still open")
+)
 
 // Store keeps the sessions in memory and in state.json in the data
 // directory, rewritten (and synced) on every change. It's small: one record
@@ -96,13 +111,15 @@ func OpenStore(dir string, now func() time.Time) (*Store, error) {
 	return s, nil
 }
 
-// Create makes a session and returns its code (without dashes), which is
-// never stored.
-func (s *Store) Create(label string, ttl time.Duration, maxParticipants int) (string, Session, error) {
+// Create makes a session and returns its code (without dashes).
+func (s *Store) Create(ttl time.Duration, maxParticipants int) (string, Session, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	now := s.now()
 	code := generateCode()
+	for s.byHash[hashCode(code)] != "" {
+		code = generateCode()
+	}
 	id := randomHex(8)
 	for s.sessions[id] != nil {
 		id = randomHex(8)
@@ -110,7 +127,7 @@ func (s *Store) Create(label string, ttl time.Duration, maxParticipants int) (st
 	sess := &Session{
 		ID:              id,
 		CodeHash:        hashCode(code),
-		Label:           label,
+		Code:            code,
 		CreatedAt:       now.UTC().Truncate(time.Second),
 		ExpiresAt:       now.Add(ttl).UTC().Truncate(time.Second),
 		MaxParticipants: maxParticipants,
@@ -212,6 +229,55 @@ func (s *Store) ToClose(now time.Time) []Session {
 	return out
 }
 
+// Remove forgets an ended session whose LiveKit room is gone, taking it
+// out of the admin page's history.
+func (s *Store) Remove(id string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	sess, ok := s.sessions[id]
+	if !ok {
+		return errNotFound
+	}
+	if sess.Active(s.now()) || !sess.Closed {
+		return errOpen
+	}
+	delete(s.sessions, id)
+	delete(s.byHash, sess.CodeHash)
+	if err := s.saveLocked(); err != nil {
+		s.sessions[id] = sess
+		s.byHash[sess.CodeHash] = id
+		return err
+	}
+	return nil
+}
+
+// RemoveEnded forgets every ended session whose LiveKit room is gone and
+// returns how many it removed.
+func (s *Store) RemoveEnded() (int, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	now := s.now()
+	removed := map[string]*Session{}
+	for id, sess := range s.sessions {
+		if sess.Closed && !sess.Active(now) {
+			removed[id] = sess
+			delete(s.sessions, id)
+			delete(s.byHash, sess.CodeHash)
+		}
+	}
+	if len(removed) == 0 {
+		return 0, nil
+	}
+	if err := s.saveLocked(); err != nil {
+		for id, sess := range removed {
+			s.sessions[id] = sess
+			s.byHash[sess.CodeHash] = id
+		}
+		return 0, err
+	}
+	return len(removed), nil
+}
+
 // Cleanup forgets closed sessions that ended more than retention ago.
 func (s *Store) Cleanup(retention time.Duration) error {
 	s.mu.Lock()
@@ -267,16 +333,6 @@ func (s *Store) saveLocked() error {
 		d.Close()
 	}
 	return nil
-}
-
-// cleanLabel checks an admin-typed label.
-func cleanLabel(in string) (string, bool) {
-	l := strings.TrimSpace(in)
-	if l == "" || !utf8.ValidString(l) || utf8.RuneCountInString(l) > maxLabelRunes ||
-		strings.ContainsFunc(l, unicode.IsControl) {
-		return "", false
-	}
-	return l, true
 }
 
 const maxNameRunes = 40

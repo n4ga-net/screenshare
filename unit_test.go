@@ -1,6 +1,8 @@
 package main
 
 import (
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -99,5 +101,26 @@ func TestParticipantSharing(t *testing.T) {
 		if p.Sharing() != want {
 			t.Errorf("source %s: sharing %v", src, !want)
 		}
+	}
+}
+
+// Sessions saved before 0.4.0 have a label and only the code's hash.
+func TestOldSessionsLoad(t *testing.T) {
+	dir := t.TempDir()
+	old := `{"version":1,"sessions":[{"id":"0123456789abcdef","codeHash":"` + hashCode("AAAABBBBCCCCDDDD") +
+		`","label":"Game night","createdAt":"2026-12-12T18:00:00Z","expiresAt":"2026-12-12T22:00:00Z","maxParticipants":6}]}`
+	if err := os.WriteFile(filepath.Join(dir, "state.json"), []byte(old), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	st, err := OpenStore(dir, func() time.Time { return time.Date(2026, 12, 12, 19, 0, 0, 0, time.UTC) })
+	if err != nil {
+		t.Fatal(err)
+	}
+	s, ok := st.Lookup("AAAABBBBCCCCDDDD")
+	if !ok || s.Code != "" || s.Name() != "Game night" {
+		t.Fatalf("old session: %+v %v", s, ok)
+	}
+	if _, n, _ := st.Create(time.Hour, 5); n.Name() != n.ID || n.Code == "" {
+		t.Fatalf("new session: %+v", n)
 	}
 }

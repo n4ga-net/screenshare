@@ -120,7 +120,7 @@ func (a *app) closeRoom(ctx context.Context, s Session) {
 		a.log.Error("saving state", "err", err)
 		return
 	}
-	a.log.Info("session closed", "session", s.ID, "label", s.Label)
+	a.log.Info("session closed", "session", s.ID)
 }
 
 func newServer(addr string, h http.Handler, log *slog.Logger) *http.Server {

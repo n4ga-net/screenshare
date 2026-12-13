@@ -162,7 +162,7 @@ func (a *app) handleJoin(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	a.log.Info("joined", "session", s.ID, "identity", identity, "name", name, "ip", ip)
-	writeJSON(w, http.StatusOK, joinResponse{Token: tok, Label: s.Label, ExpiresAt: s.ExpiresAt})
+	writeJSON(w, http.StatusOK, joinResponse{Token: tok, Label: s.Name(), ExpiresAt: s.ExpiresAt})
 }
 
 // rtcProxy forwards LiveKit's signalling (/rtc, /rtc/v1 and their
