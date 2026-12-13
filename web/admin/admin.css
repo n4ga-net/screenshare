@@ -59,7 +59,9 @@ dd { margin: 0; }
 /* QR code on the "session created" page: an inline SVG on a card like the
    create form. The modules take a darkened accent so they stay readable on
    the light tile; the tile stays light in dark mode too, because not every
-   scanner reads light-on-dark codes. A theme can set --qr-fg and --qr-bg. */
+   scanner reads light-on-dark codes. A theme can set --qr-fg and --qr-bg;
+   as plain hex colours (#rgb or #rrggbb, outside @media) they colour the
+   PNG download too, which is otherwise black on white. */
 :root {
   --qr-fg: color-mix(in oklab, var(--accent), #000 45%);
   --qr-bg: #ffffff;

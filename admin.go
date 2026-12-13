@@ -306,7 +306,7 @@ func (a *app) adminSession(w http.ResponseWriter, r *http.Request) {
 	}
 	if page.Link != "" {
 		var err error
-		if page.QR, err = makeQRImages(page.Link, a.qrLogo); err != nil {
+		if page.QR, err = makeQRImages(page.Link, a.qr); err != nil {
 			a.log.Error("making QR code", "session", s.ID, "err", err) // the page still works without it
 		}
 	}

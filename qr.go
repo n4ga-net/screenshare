@@ -3,12 +3,14 @@ package main
 import (
 	"bytes"
 	"encoding/base64"
+	"encoding/hex"
 	"fmt"
 	"html/template"
 	"image"
 	"image/color"
 	"image/draw"
 	"image/png"
+	"regexp"
 	"strings"
 
 	"rsc.io/qr"
@@ -22,11 +24,110 @@ import (
 
 const (
 	qrModulePx  = 10 // pixels per module
-	qrQuietZone = 4  // modules of white around the symbol, as the spec asks
+	qrQuietZone = 4  // modules of background around the symbol, as the spec asks
 	// The icon (with its white border) takes at most this share of the
 	// symbol's width; 0.22 covers under 5% of the modules.
 	qrLogoShare = 0.22
 )
+
+// qrStyle is how QR codes look: the colours from the theme and the icon in
+// the middle.
+type qrStyle struct {
+	fg, bg color.RGBA  // modules, and the background and quiet zone
+	logo   image.Image // nil for a plain code
+}
+
+// Black on white, for a theme that sets no plain hex --qr-fg or --qr-bg.
+var (
+	qrDefaultFG = color.RGBA{0, 0, 0, 0xff}
+	qrDefaultBG = color.RGBA{0xff, 0xff, 0xff, 0xff}
+)
+
+func qrStyleFor(b *Branding) qrStyle {
+	fg, bg := qrColours(b.files["theme.css"].data)
+	return qrStyle{fg: fg, bg: bg, logo: qrLogo(b)}
+}
+
+// qrColours reads --qr-fg and --qr-bg from theme.css, so one theme setting
+// colours both the page's inline SVG (through admin.css) and the PNG
+// download. Only plain hex colours (#rgb or #rrggbb) count: a var(), a
+// color-mix() or a name would need a browser to resolve, and such a value
+// leaves that colour black (fg) or white (bg). Declarations inside @media
+// and other nested blocks are skipped, so a dark-mode override doesn't
+// colour the download; of the rest, the last one wins, as in CSS.
+func qrColours(css []byte) (fg, bg color.RGBA) {
+	fg, bg = qrDefaultFG, qrDefaultBG
+	if v, ok := topLevelVar(css, "--qr-fg"); ok {
+		if c, ok := parseHexColour(v); ok {
+			fg = c
+		}
+	}
+	if v, ok := topLevelVar(css, "--qr-bg"); ok {
+		if c, ok := parseHexColour(v); ok {
+			bg = c
+		}
+	}
+	return fg, bg
+}
+
+var cssComment = regexp.MustCompile(`(?s)/\*.*?\*/`)
+
+// topLevelVar finds the last declaration of a custom property in a rule at
+// the top level of a stylesheet (one brace deep), and returns its value.
+func topLevelVar(css []byte, name string) (string, bool) {
+	src := cssComment.ReplaceAllString(string(css), " ")
+	var val string
+	var found bool
+	depth, start := 0, 0
+	for i := 0; i < len(src); i++ {
+		switch src[i] {
+		case '{':
+			depth++
+			start = i + 1
+		case '}':
+			if depth == 1 {
+				val, found = lastDecl(src[start:i], name, val, found)
+			}
+			depth = max(0, depth-1)
+			start = i + 1
+		case ';':
+			if depth == 1 {
+				val, found = lastDecl(src[start:i], name, val, found)
+				start = i + 1
+			}
+		}
+	}
+	return val, found
+}
+
+func lastDecl(decl, name, val string, found bool) (string, bool) {
+	prop, v, ok := strings.Cut(decl, ":")
+	if !ok || strings.TrimSpace(prop) != name {
+		return val, found
+	}
+	return strings.TrimSpace(v), true
+}
+
+// parseHexColour reads #rgb or #rrggbb (either case) as an opaque colour.
+func parseHexColour(s string) (color.RGBA, bool) {
+	if len(s) != 4 && len(s) != 7 || s[0] != '#' {
+		return color.RGBA{}, false
+	}
+	h := s[1:]
+	if len(h) == 3 {
+		h = string([]byte{h[0], h[0], h[1], h[1], h[2], h[2]})
+	}
+	b, err := hex.DecodeString(h)
+	if err != nil {
+		return color.RGBA{}, false
+	}
+	return color.RGBA{b[0], b[1], b[2], 0xff}, true
+}
+
+// hexColour writes c as #rrggbb, for the SVG's fill attributes.
+func hexColour(c color.RGBA) string {
+	return fmt.Sprintf("#%02x%02x%02x", c.R, c.G, c.B)
+}
 
 // qrLogo picks the icon for the middle of QR codes: the square home-screen
 // icon if there is one, else the logo. Nil means a plain QR code.
@@ -85,9 +186,11 @@ func (s *qrSymbol) dark(x, y int) bool {
 	return s.code.Black(x, y)
 }
 
-// qrPNG draws text as a black-on-white QR code PNG, with logo (if any) in
-// the middle. This is the download: plain colours print and scan anywhere.
-func qrPNG(text string, logo image.Image) ([]byte, error) {
+// qrPNG draws text as a QR code PNG in the style's colours (black on white
+// unless the theme sets plain hex --qr-fg and --qr-bg), with the logo (if
+// any) in the middle. This is the download.
+func qrPNG(text string, st qrStyle) ([]byte, error) {
+	logo := st.logo
 	s, err := encodeQR(text, logo != nil)
 	if err != nil {
 		return nil, err
@@ -95,11 +198,12 @@ func qrPNG(text string, logo image.Image) ([]byte, error) {
 	n := s.code.Size
 	side := (n + 2*qrQuietZone) * qrModulePx
 	img := image.NewRGBA(image.Rect(0, 0, side, side))
-	draw.Draw(img, img.Bounds(), image.White, image.Point{}, draw.Src)
+	fg, bg := image.NewUniform(st.fg), image.NewUniform(st.bg)
+	draw.Draw(img, img.Bounds(), bg, image.Point{}, draw.Src)
 	for y := 0; y < n; y++ {
 		for x := 0; x < n; x++ {
 			if s.dark(x, y) {
-				draw.Draw(img, moduleRect(x+qrQuietZone, y+qrQuietZone, 1), image.Black, image.Point{}, draw.Src)
+				draw.Draw(img, moduleRect(x+qrQuietZone, y+qrQuietZone, 1), fg, image.Point{}, draw.Src)
 			}
 		}
 	}
@@ -116,11 +220,12 @@ func qrPNG(text string, logo image.Image) ([]byte, error) {
 	return buf.Bytes(), nil
 }
 
-// qrSVG draws text as an inline SVG QR code for the page. It carries no
-// colours of its own beyond black-on-white defaults: admin.css fills the
-// classes from the theme's variables (--qr-fg, --qr-bg), so it follows
-// theme.css and dark mode. One unit is one module.
-func qrSVG(text string, logo image.Image) (template.HTML, error) {
+// qrSVG draws text as an inline SVG QR code for the page. admin.css fills
+// its classes from the theme's variables (--qr-fg, --qr-bg), so it follows
+// theme.css and dark mode; the fill attributes are only fallbacks, the
+// PNG's colours. One unit is one module.
+func qrSVG(text string, st qrStyle) (template.HTML, error) {
+	logo := st.logo
 	s, err := encodeQR(text, logo != nil)
 	if err != nil {
 		return "", err
@@ -129,9 +234,9 @@ func qrSVG(text string, logo image.Image) (template.HTML, error) {
 	side := n + 2*qrQuietZone
 	var b strings.Builder
 	fmt.Fprintf(&b, `<svg class="qr-code" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 %d %d" role="img" aria-label="QR code for the direct link">`, side, side)
-	fmt.Fprintf(&b, `<rect class="qr-bg" width="%d" height="%d" fill="#fff"/>`, side, side)
+	fmt.Fprintf(&b, `<rect class="qr-bg" width="%d" height="%d" fill="%s"/>`, side, side, hexColour(st.bg))
 	// One path for all modules, a rectangle per horizontal run.
-	b.WriteString(`<path class="qr-fg" fill="#000" shape-rendering="crispEdges" d="`)
+	fmt.Fprintf(&b, `<path class="qr-fg" fill="%s" shape-rendering="crispEdges" d="`, hexColour(st.fg))
 	for y := 0; y < n; y++ {
 		for x := 0; x < n; {
 			if !s.dark(x, y) {
@@ -161,7 +266,7 @@ func qrSVG(text string, logo image.Image) (template.HTML, error) {
 			at, at, inner, inner, base64.StdEncoding.EncodeToString(buf.Bytes()))
 	}
 	b.WriteString(`</svg>`)
-	// Safe as HTML: everything in it is numbers and base64 made here.
+	// Safe as HTML: everything in it is numbers, hex colours and base64 made here.
 	return template.HTML(b.String()), nil
 }
 
@@ -206,12 +311,12 @@ type qrImages struct {
 	PNG template.URL
 }
 
-func makeQRImages(text string, logo image.Image) (*qrImages, error) {
-	svg, err := qrSVG(text, logo)
+func makeQRImages(text string, st qrStyle) (*qrImages, error) {
+	svg, err := qrSVG(text, st)
 	if err != nil {
 		return nil, fmt.Errorf("making QR code: %w", err)
 	}
-	b, err := qrPNG(text, logo)
+	b, err := qrPNG(text, st)
 	if err != nil {
 		return nil, fmt.Errorf("making QR code: %w", err)
 	}
