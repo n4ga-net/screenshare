@@ -33,9 +33,14 @@ var thirdPartyNotices []byte
 
 var livekitClientJS, _ = vendorFiles.ReadFile("web/vendor/livekit-client.umd.js")
 
+// The client's end-to-end encryption worker, which encrypts and decrypts
+// every media frame off the page's main thread.
+var livekitE2EEWorkerJS, _ = vendorFiles.ReadFile("web/vendor/livekit-client.e2ee.worker.js")
+
 // connect-src 'self' covers the same-origin wss:// signalling socket.
-// media-src lets the page play the MediaStreams LiveKit hands it.
-const publicCSP = "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; " +
+// media-src lets the page play the MediaStreams LiveKit hands it, and
+// worker-src the end-to-end encryption worker.
+const publicCSP = "default-src 'none'; script-src 'self'; worker-src 'self'; style-src 'self'; img-src 'self'; " +
 	"connect-src 'self'; media-src 'self' blob: mediastream:; form-action 'self'; frame-ancestors 'none'; base-uri 'none'"
 
 // Screen capture and fullscreen from this page only; no camera, microphone
@@ -57,6 +62,9 @@ func (a *app) publicHandler() http.Handler {
 	mux.Handle("GET /app.css", serveFile(static, "app.css", "text/css; charset=utf-8"))
 	if len(livekitClientJS) > 0 {
 		mux.Handle("GET /livekit-client.js", serveBytes(livekitClientJS, "text/javascript; charset=utf-8"))
+	}
+	if len(livekitE2EEWorkerJS) > 0 {
+		mux.Handle("GET /livekit-e2ee-worker.js", serveBytes(livekitE2EEWorkerJS, "text/javascript; charset=utf-8"))
 	}
 	a.brand.register(mux)
 	mux.HandleFunc("GET /healthz", healthz)
@@ -105,6 +113,9 @@ type joinResponse struct {
 	Token     string    `json:"token"`
 	Label     string    `json:"label"`
 	ExpiresAt time.Time `json:"expiresAt"`
+	// E2EE tells the page the media is end-to-end encrypted, with the key
+	// from the link; the key itself is never sent here.
+	E2EE bool `json:"e2ee,omitempty"`
 }
 
 // handleJoin swaps a session's code and a display name for a LiveKit token.
@@ -170,7 +181,7 @@ func (a *app) handleJoin(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	a.log.Info("joined", "session", s.ID, "identity", identity, "name", name, "ip", ip)
-	writeJSON(w, http.StatusOK, joinResponse{Token: tok, Label: s.Name(), ExpiresAt: s.ExpiresAt})
+	writeJSON(w, http.StatusOK, joinResponse{Token: tok, Label: s.Name(), ExpiresAt: s.ExpiresAt, E2EE: s.Encrypted()})
 }
 
 // rtcProxy forwards LiveKit's signalling (/rtc, /rtc/v1 and their

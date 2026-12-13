@@ -15,9 +15,19 @@ const (
 	codeLen      = 16
 )
 
+// End-to-end encryption keys use the same alphabet, 26 characters (130
+// random bits), so a key can be typed in like a code if it has to be. The
+// join page normalizes it the same way before deriving the media key.
+const e2eeKeyLen = 26
+
 // generateCode returns a new code without dashes; formatCode adds them.
-func generateCode() string {
-	b := make([]byte, codeLen)
+func generateCode() string { return randomBase32(codeLen) }
+
+// generateE2EEKey returns a new end-to-end encryption key without dashes.
+func generateE2EEKey() string { return randomBase32(e2eeKeyLen) }
+
+func randomBase32(n int) string {
+	b := make([]byte, n)
 	rand.Read(b) // never returns an error; it crashes the program instead
 	var s strings.Builder
 	for _, v := range b {

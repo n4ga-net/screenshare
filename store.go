@@ -32,7 +32,15 @@ type Session struct {
 	// Closed is set once the LiveKit room has been deleted after the session
 	// ended, which disconnects everyone still in it.
 	Closed bool `json:"closed,omitempty"`
+	// E2EEKey is the end-to-end encryption key for the media, for sessions
+	// made with encryption on (the default since 0.6.0). It travels only in
+	// the link's fragment and the admin page: never to LiveKit, and never
+	// over the public port.
+	E2EEKey string `json:"e2eeKey,omitempty"`
 }
+
+// Encrypted reports whether the session's media is end-to-end encrypted.
+func (s Session) Encrypted() bool { return s.E2EEKey != "" }
 
 // Active reports whether people can still join.
 func (s Session) Active(now time.Time) bool {
@@ -112,7 +120,7 @@ func OpenStore(dir string, now func() time.Time) (*Store, error) {
 }
 
 // Create makes a session and returns its code (without dashes).
-func (s *Store) Create(ttl time.Duration, maxParticipants int) (string, Session, error) {
+func (s *Store) Create(ttl time.Duration, maxParticipants int, e2ee bool) (string, Session, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	now := s.now()
@@ -131,6 +139,9 @@ func (s *Store) Create(ttl time.Duration, maxParticipants int) (string, Session,
 		CreatedAt:       now.UTC().Truncate(time.Second),
 		ExpiresAt:       now.Add(ttl).UTC().Truncate(time.Second),
 		MaxParticipants: maxParticipants,
+	}
+	if e2ee {
+		sess.E2EEKey = generateE2EEKey()
 	}
 	s.sessions[id] = sess
 	s.byHash[sess.CodeHash] = id
