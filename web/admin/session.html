@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="referrer" content="no-referrer">
-<title>ScreenShare admin: session created</title>
+<title>ScreenShare admin: session {{.Session.Name}}</title>
 {{- if .Brand.Has "favicon.png"}}
 <link rel="icon" type="image/png" href="/branding/favicon.png">
 {{- end}}
@@ -16,21 +16,22 @@
 </head>
 <body>
 <main>
-<header>{{if .Brand.Has "logo.png"}}<img class="logo" src="/branding/logo.png" alt="">{{end}}<h1>Session created</h1></header>
+<header>{{if .Brand.Has "logo.png"}}<img class="logo" src="/branding/logo.png" alt="">{{end}}<h1>{{if .New}}Session created{{else}}Session {{.Session.Name}}{{end}}</h1></header>
+{{if not .Code}}<p class="error">This session was made before codes were kept, so its code and link can't be shown. End it and make a new one if you need them.</p>{{end}}
 {{with .Link}}<p>Link (opens the session with the code filled in; whoever has it can join and share their screen):</p>
 <p class="link"><a href="{{.}}" rel="noreferrer">{{.}}</a></p>
 <p><button type="button" class="copy" data-copy="{{.}}">Copy link</button>
 <a class="button join-now" href="{{.}}" target="_blank" rel="noreferrer noopener">Join now</a></p>{{end}}
 {{with .QR}}<figure class="qr">
   {{.SVG}}
-  <figcaption><a href="{{.PNG}}" download="{{$.Session.Label}} QR.png">Download QR code</a></figcaption>
+  <figcaption><a href="{{.PNG}}" download="Session {{$.Session.ID}} QR.png">Download QR code</a></figcaption>
 </figure>{{end}}
-<p>Code, for typing in on the join page:</p>
-<p class="code">{{.Code}}</p>
-<p><button type="button" class="copy" data-copy="{{.Code}}">Copy code</button></p>
-<p><strong>Copy it now.</strong> Only a hash is stored, so neither the code nor the link can be shown again.</p>
+{{with .Code}}<p>Code, for typing in on the join page:</p>
+<p class="code">{{.}}</p>
+<p><button type="button" class="copy" data-copy="{{.}}">Copy code</button></p>
+<p class="muted">You can show this page again from the session list while the session is open.</p>{{end}}
 <dl>
-  <dt>Label</dt><dd>{{.Session.Label}}</dd>
+  <dt>Session</dt><dd>{{.Session.Name}}</dd>
   <dt>Open until</dt><dd>{{when .Session.ExpiresAt}}</dd>
   <dt>Max people</dt><dd>{{.Session.MaxParticipants}}</dd>
 </dl>

@@ -45,7 +45,10 @@ func (a *app) adminHandler() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /{$}", a.adminIndex)
 	mux.HandleFunc("POST /sessions", a.adminCreate)
+	mux.HandleFunc("GET /sessions/{id}", a.adminSession)
 	mux.HandleFunc("POST /sessions/{id}/end", a.adminEnd)
+	mux.HandleFunc("POST /sessions/{id}/remove", a.adminRemove)
+	mux.HandleFunc("POST /sessions/remove-ended", a.adminRemoveEnded)
 
 	outer := http.NewServeMux()
 	outer.HandleFunc("GET /healthz", healthz)
@@ -154,7 +157,6 @@ func (a *app) adminLogout(w http.ResponseWriter, r *http.Request) {
 }
 
 type sessionForm struct {
-	Label        string
 	TTL          string
 	TTLUnit      string
 	Participants string
@@ -258,47 +260,63 @@ func (a *app) adminCreate(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	f := sessionForm{
-		Label:        strings.TrimSpace(r.PostForm.Get("label")),
 		TTL:          strings.TrimSpace(r.PostForm.Get("ttl")),
 		TTLUnit:      r.PostForm.Get("ttl_unit"),
 		Participants: strings.TrimSpace(r.PostForm.Get("participants")),
 	}
-	label, ttl, participants, err := a.parseSessionForm(f)
+	ttl, participants, err := a.parseSessionForm(f)
 	if err != nil {
 		a.render(w, http.StatusBadRequest, "index.html", a.indexData(r.Context(), f, err.Error()))
 		return
 	}
-	code, s, err := a.store.Create(label, ttl, participants)
+	_, s, err := a.store.Create(ttl, participants)
 	if err != nil {
 		a.log.Error("creating session", "err", err)
 		http.Error(w, "internal error", http.StatusInternalServerError)
 		return
 	}
-	link := a.sessionLink(code)
-	var qrImg *qrImages
-	if link != "" {
-		if qrImg, err = makeQRImages(link, a.qrLogo); err != nil {
-			a.log.Error("making QR code", "session", s.ID, "err", err) // the page still works without it
-		}
+	a.log.Info("session created", "session", s.ID, "expires", s.ExpiresAt, "maxParticipants", s.MaxParticipants)
+	http.Redirect(w, r, "/sessions/"+s.ID+"?new=1", http.StatusSeeOther)
+}
+
+// adminSession shows an open session's link, QR code and code, right after
+// it's made or any time later. Ended sessions go back to the list.
+func (a *app) adminSession(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("id")
+	s, ok := a.store.Get(id)
+	if !isHexID(id, 8) || !ok {
+		http.NotFound(w, r)
+		return
 	}
-	a.log.Info("session created", "session", s.ID, "label", s.Label, "expires", s.ExpiresAt, "maxParticipants", s.MaxParticipants)
-	a.render(w, http.StatusOK, "created.html", struct {
+	if !s.Active(a.now()) {
+		http.Redirect(w, r, "/", http.StatusSeeOther)
+		return
+	}
+	page := struct {
 		Brand   *Branding
+		New     bool
 		Code    string
 		Link    string
 		QR      *qrImages
 		Session Session
-	}{a.brand, formatCode(code), link, qrImg, s})
+	}{Brand: a.brand, New: r.URL.Query().Get("new") == "1", Session: s}
+	if s.Code != "" {
+		page.Code = formatCode(s.Code)
+		page.Link = a.sessionLink(s.Code)
+	}
+	if page.Link != "" {
+		var err error
+		if page.QR, err = makeQRImages(page.Link, a.qrLogo); err != nil {
+			a.log.Error("making QR code", "session", s.ID, "err", err) // the page still works without it
+		}
+	}
+	a.render(w, http.StatusOK, "session.html", page)
 }
 
-func (a *app) parseSessionForm(f sessionForm) (string, time.Duration, int, error) {
-	label, ok := cleanLabel(f.Label)
-	if !ok {
-		return "", 0, 0, fmt.Errorf("the label must be 1 to %d characters", maxLabelRunes)
-	}
+func (a *app) parseSessionForm(f sessionForm) (time.Duration, int, error) {
 	n, err := strconv.ParseInt(f.TTL, 10, 64)
 	if err != nil || n < 1 || n > 1000000 {
-		return "", 0, 0, fmt.Errorf("enter how long the session stays open as a whole number")
+		return 0, 0, fmt.Errorf("enter how long the session stays open as a whole number")
 	}
 	var ttl time.Duration
 	switch f.TTLUnit {
@@ -309,16 +327,16 @@ func (a *app) parseSessionForm(f sessionForm) (string, time.Duration, int, error
 	case "d":
 		ttl = time.Duration(n) * 24 * time.Hour
 	default:
-		return "", 0, 0, fmt.Errorf("unknown time unit")
+		return 0, 0, fmt.Errorf("unknown time unit")
 	}
 	if ttl > a.cfg.MaxTTL {
-		return "", 0, 0, fmt.Errorf("a session can stay open for at most %s", humanDuration(a.cfg.MaxTTL))
+		return 0, 0, fmt.Errorf("a session can stay open for at most %s", humanDuration(a.cfg.MaxTTL))
 	}
 	p, err := strconv.Atoi(f.Participants)
 	if err != nil || p < 2 || p > a.cfg.MaxParticipants {
-		return "", 0, 0, fmt.Errorf("max people must be between 2 and %d", a.cfg.MaxParticipants)
+		return 0, 0, fmt.Errorf("max people must be between 2 and %d", a.cfg.MaxParticipants)
 	}
-	return label, ttl, p, nil
+	return ttl, p, nil
 }
 
 // adminEnd ends a session now: nobody new can join, and deleting its
@@ -342,6 +360,47 @@ func (a *app) adminEnd(w http.ResponseWriter, r *http.Request) {
 	}
 	a.log.Info("session ended by the admin", "session", id)
 	a.closeRoom(r.Context(), s)
+	http.Redirect(w, r, "/", http.StatusSeeOther)
+}
+
+// adminRemove takes an ended session out of the history. If its LiveKit
+// room hasn't been deleted yet, that's tried first.
+func (a *app) adminRemove(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("id")
+	s, ok := a.store.Get(id)
+	if !isHexID(id, 8) || !ok {
+		http.NotFound(w, r)
+		return
+	}
+	if !s.Closed && !s.Active(a.now()) {
+		a.closeRoom(r.Context(), s)
+	}
+	switch err := a.store.Remove(id); err {
+	case nil:
+		a.log.Info("session removed from the history", "session", id)
+	case errNotFound:
+	case errOpen:
+		a.render(w, http.StatusConflict, "index.html", a.indexData(r.Context(), a.defaultForm(),
+			"That session is still open, or LiveKit hasn't confirmed its room is gone yet. Try again in a minute."))
+		return
+	default:
+		a.log.Error("removing session", "session", id, "err", err)
+		http.Error(w, "internal error", http.StatusInternalServerError)
+		return
+	}
+	http.Redirect(w, r, "/", http.StatusSeeOther)
+}
+
+// adminRemoveEnded clears every ended session whose room is gone from the
+// history.
+func (a *app) adminRemoveEnded(w http.ResponseWriter, r *http.Request) {
+	n, err := a.store.RemoveEnded()
+	if err != nil {
+		a.log.Error("removing ended sessions", "err", err)
+		http.Error(w, "internal error", http.StatusInternalServerError)
+		return
+	}
+	a.log.Info("ended sessions removed from the history", "count", n)
 	http.Redirect(w, r, "/", http.StatusSeeOther)
 }
 

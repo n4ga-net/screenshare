@@ -24,7 +24,6 @@
 <section>
 <h2>New session</h2>
 <form method="post" action="/sessions" class="create">
-  <label>Label <input name="label" required maxlength="60" value="{{.Form.Label}}"></label>
   <label>Open for
     <span class="pair">
       <input name="ttl" type="number" min="1" required value="{{.Form.TTL}}">
@@ -47,7 +46,7 @@
 </section>
 
 <section>
-<h2>Ended</h2>
+<h2>Ended{{if .Ended}} <form method="post" action="/sessions/remove-ended" class="inline" data-confirm="Remove every ended session from this list?"><button type="submit" class="secondary small">Remove all</button></form>{{end}}</h2>
 {{template "sessions" .Ended}}
 </section>
 </main>
@@ -57,11 +56,11 @@
 {{define "sessions"}}
 {{if not .}}<p class="muted">None.</p>{{else}}
 <table>
-<thead><tr><th>Label</th><th>Created</th><th>Ends</th><th>People</th><th></th></tr></thead>
+<thead><tr><th>Session</th><th>Created</th><th>Ends</th><th>People</th><th></th></tr></thead>
 <tbody>
 {{range .}}
 <tr class="{{.Status}}">
-  <td><strong>{{.Label}}</strong></td>
+  <td>{{if .Label}}<strong>{{.Label}}</strong> <span class="muted id">{{.ID}}</span>{{else}}<span class="id">{{.ID}}</span>{{end}}</td>
   <td>{{when .CreatedAt}}</td>
   <td>{{if eq .Status "ended"}}ended {{when .EndedAt}}{{else}}{{when .ExpiresAt}}{{end}}</td>
   <td>{{if eq .Status "active"}}
@@ -70,10 +69,13 @@
       <ul class="people">{{range .People}}<li>{{.Name}}{{if .Sharing}} <span class="sharing">sharing</span>{{end}}</li>{{end}}</ul>
     {{else}}<span class="muted">nobody</span> (max {{.MaxParticipants}}){{end}}
   {{else}}<span class="muted">max {{.MaxParticipants}}</span>{{end}}</td>
-  <td>{{if eq .Status "active"}}
-    <form method="post" action="/sessions/{{.ID}}/end" data-confirm="End {{.Label}} now? Everyone in it is disconnected and the link stops working.">
+  <td><div class="actions">{{if eq .Status "active"}}
+    <a class="button" href="/sessions/{{.ID}}">{{if .Code}}Show code{{else}}Details{{end}}</a>
+    <form method="post" action="/sessions/{{.ID}}/end" data-confirm="End session {{.Name}} now? Everyone in it is disconnected and the link stops working.">
       <button type="submit" class="danger">End now</button></form>
-  {{end}}</td>
+  {{else}}
+    <form method="post" action="/sessions/{{.ID}}/remove"><button type="submit" class="secondary">Remove</button></form>
+  {{end}}</div></td>
 </tr>
 {{end}}
 </tbody>

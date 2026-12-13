@@ -33,13 +33,16 @@ site's logo, icons and colours are provided at run time (see
   LiveKit directly, on LiveKit's UDP port (with its TCP port as a
   fallback), not through this app or any HTTP proxy.
 - **Admin port (8081):** sign in with the admin username and password,
-  create sessions (label, how long, max people), see who is in each open
-  session and who is sharing, and end a session early. The session ends
+  create sessions (how long, max people; each goes by its unique ID),
+  show an open session's link, QR code and code again, see who is in
+  each open session and who is sharing, end a session early, and remove
+  ended sessions from the history, one at a time or all at once. The session ends
   after an hour without activity, 12 hours at most, on signing out, or
   when the app restarts. It needs HTTPS in front (the cookie is `__Host-`
   and `Secure`).
-- **State:** `state.json` in the data directory holds the sessions, with
-  codes stored only as hashes. A janitor deletes the LiveKit room of every
+- **State:** `state.json` in the data directory (mode 0600) holds the
+  sessions and their codes, so the admin page can show them again;
+  joins look a code up by its SHA-256 hash. A janitor deletes the LiveKit room of every
   session that has ended (retrying if LiveKit is down) and forgets records
   30 days after they end.
 
@@ -50,7 +53,7 @@ The public port is meant to face the internet; the admin port is not.
 | Threat | Defence |
 |---|---|
 | Guessing a code | 16 characters of Crockford base32 (80 random bits). Wrong codes are limited to 10 per 15 minutes per client IP (per /64 for IPv6); more than 300 wrong codes in 15 minutes across all clients is logged once as a warning. There's deliberately no global lockout, which anyone could trigger. |
-| Stolen `state.json` | Codes are stored only as SHA-256 hashes; the plain code and link are shown once, when the session is created. |
+| Stolen `state.json` | It holds the codes in plain text (so the admin page can show them again), readable only by the app (mode 0600) on its own volume. A stolen copy opens only sessions still open, for at most `SCREENSHARE_MAX_TTL`; "End now" shuts one out at once. Sessions made before 0.4.0 kept only the hash. |
 | Using a link after the session | Every join checks the session is still open. The token expires when the session does, and the janitor (or "End now") deletes the room, which disconnects everyone. LiveKit's `room.auto_create` must be off, so an old token can't recreate the room. |
 | What a token allows | One room; subscribe to everything; publish only `screen_share` and `screen_share_audio` (no camera, microphone or data messages); no metadata changes and no room admin rights. Each join gets a random identity. |
 | LiveKit's admin API | Only `/rtc` (signalling) is forwarded from the public port. LiveKit's `/twirp` room API is called by the app over the cluster network and is never exposed. Cookies aren't forwarded, and LiveKit gets the client address the app resolved, not a header the client sent. |
