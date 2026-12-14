@@ -171,4 +171,6 @@ but joining needs the image build (or copy
 Publishing a GitHub release with a new tag like `v0.1.0` (for example
 `gh release create v0.1.0 --generate-notes`) tests, builds and publishes
 `ghcr.io/n4ga-net/screenshare:0.1.0`; pushing a tag without a release
-publishes nothing.
+publishes nothing. The [wiki](https://github.com/n4ga-net/screenshare/wiki)'s
+examples pin the image and LiveKit versions, and nothing updates them:
+bump them by hand after a release (see [AGENTS.md](AGENTS.md)).
