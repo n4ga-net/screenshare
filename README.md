@@ -4,16 +4,11 @@ Screen-sharing sessions on a [LiveKit](https://livekit.io) server. The admin
 creates a session with an expiry (4 hours by default) and a limit on how
 many people can be in it, and hands out its link or QR code. Everyone who
 opens the link enters a name, joins the same room, sees every shared
-screen, and can share their own screen (with tab or system audio where
-the browser offers it). The bottom bar lists everyone who has joined, with a
-dot on whoever is sharing. A "Share sound" box sets whether sound goes with a
-share and turns it off and on mid-share. Each screen says whether it has
-sound, and each viewer can mute it for themselves. Sound comes only from a
-Chrome or Edge tab, or the entire screen on Windows and ChromeOS; Firefox and
-Safari can't share sound, so the box is greyed out there. When none comes
-through, the page explains why. On a Mac the browser needs the Screen & System
-Audio Recording permission, and the page points there when sharing is refused. There is no camera, microphone or
-chat. When the
+screen, and can share their own screen. Shares are pictures only, never
+sound, so every browser shares the same way. The bottom bar lists everyone
+who has joined, with a dot on whoever is sharing. On a Mac the browser needs
+the Screen & System Audio Recording permission, and the page points there
+when sharing is refused. There is no sound, camera, microphone or chat. When the
 session expires or the admin ends it, everyone still in it is
 disconnected and the link stops working.
 
@@ -80,7 +75,7 @@ The public port is meant to face the internet; the admin port is not.
 | Guessing a code | 16 characters of Crockford base32 (80 random bits). Wrong codes are limited to 10 per 15 minutes per client IP (per /64 for IPv6); more than 300 wrong codes in 15 minutes across all clients is logged once as a warning. There's deliberately no global lockout, which anyone could trigger. |
 | Stolen `state.json` | It holds the codes in plain text (so the admin page can show them again), readable only by the app (mode 0600) on its own volume. A stolen copy opens only sessions still open, for at most `SCREENSHARE_MAX_TTL`; "End now" shuts one out at once. Sessions made before 0.4.0 kept only the hash. |
 | Using a link after the session | Every join checks the session is still open. The token expires when the session does, and the janitor (or "End now") deletes the room, which disconnects everyone. LiveKit's `room.auto_create` must be off, so an old token can't recreate the room. |
-| What a token allows | One room; subscribe to everything; publish only `screen_share` and `screen_share_audio` (no camera, microphone or data messages); no metadata changes and no room admin rights. Each join gets a random identity. |
+| What a token allows | One room; subscribe to everything; publish only `screen_share` (no screen audio, camera, microphone or data messages); no metadata changes and no room admin rights. Each join gets a random identity. |
 | LiveKit's admin API | Only `/rtc` (signalling) is forwarded from the public port. LiveKit's `/twirp` room API is called by the app over the cluster network and is never exposed. Cookies aren't forwarded, and LiveKit gets the client address the app resolved, not a header the client sent. |
 | Display names | Control and invisible formatting characters (e.g. right-to-left override) are removed and names are capped at 40 characters. The page only ever sets `textContent`; the admin page uses `html/template`. |
 | Reading the screens on the server | End-to-end encrypted sessions (the default) encrypt every frame in the browser with a key that is only in the link's fragment and the admin page: it's never sent over the public port or to LiveKit, so LiveKit, its host's network and any proxy see ciphertext. The app keeps the key in `state.json` next to the code so the admin page can show the link again; someone who can read that file could decrypt captured media for sessions still open. Unencrypted sessions are still encrypted on the wire (DTLS-SRTP) but readable by LiveKit. |

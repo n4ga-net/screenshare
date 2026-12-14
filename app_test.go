@@ -252,7 +252,7 @@ func TestJoin(t *testing.T) {
 	if c.Video.RoomCreate || c.Video.RoomAdmin || c.Video.RoomList {
 		t.Errorf("join token has admin grants: %+v", c.Video)
 	}
-	if got := strings.Join(c.Video.CanPublishSources, ","); got != "screen_share,screen_share_audio" {
+	if got := strings.Join(c.Video.CanPublishSources, ","); got != "screen_share" {
 		t.Errorf("sources %q", got)
 	}
 	if c.Video.CanPublishData == nil || *c.Video.CanPublishData {
