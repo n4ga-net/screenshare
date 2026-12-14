@@ -5,7 +5,12 @@ creates a session with an expiry (4 hours by default) and a limit on how
 many people can be in it, and hands out its link or QR code. Everyone who
 opens the link enters a name, joins the same room, sees every shared
 screen, and can share their own screen (with tab or system audio where
-the browser offers it). There is no camera, microphone or chat. When the
+the browser offers it). A "Share sound" box sets whether sound goes with a
+share and turns it off and on mid-share. Each screen says whether it has
+sound, and each viewer can mute it for themselves. Sound comes only from a
+Chrome or Edge tab, or the entire screen on Windows and ChromeOS. When none
+comes through, the page explains why. There is no camera, microphone or
+chat. When the
 session expires or the admin ends it, everyone still in it is
 disconnected and the link stops working.
 

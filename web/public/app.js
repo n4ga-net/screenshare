@@ -19,6 +19,7 @@
   const $ = (id) => document.getElementById(id);
   const CODE_KEY = "screenshare-code";
   const NAME_KEY = "screenshare-name";
+  const SOUND_KEY = "screenshare-sound";
 
   const canShare = !!(navigator.mediaDevices && navigator.mediaDevices.getDisplayMedia);
   let room = null;
@@ -42,6 +43,13 @@
   }
   function storeName(name) {
     try { localStorage.setItem(NAME_KEY, name); } catch (e) { /* private mode */ }
+  }
+  // Whether to send sound with a share: on unless this browser was told not to.
+  function storedSound() {
+    try { return localStorage.getItem(SOUND_KEY) !== "0"; } catch (e) { return true; }
+  }
+  function storeSound(on) {
+    try { localStorage.setItem(SOUND_KEY, on ? "1" : "0"); } catch (e) { /* private mode */ }
   }
 
   // splitCode separates "CODE.KEY" (or a whole pasted link) into the code,
@@ -169,7 +177,11 @@
       .on(RoomEvent.LocalTrackPublished, onLocalPublished)
       .on(RoomEvent.LocalTrackUnpublished, onLocalUnpublished)
       .on(RoomEvent.ParticipantDisconnected, (p) => removeTile(p.identity))
-      .on(RoomEvent.AudioPlaybackStatusChanged, updateAudioButton)
+      .on(RoomEvent.AudioPlaybackStatusChanged, () => { updateAudioButton(); updateSound(); })
+      .on(RoomEvent.TrackPublished, updateSound)
+      .on(RoomEvent.TrackUnpublished, updateSound)
+      .on(RoomEvent.TrackMuted, updateSound)
+      .on(RoomEvent.TrackUnmuted, updateSound)
       .on(RoomEvent.Reconnecting, () => notice("Connection lost. Reconnecting…"))
       .on(RoomEvent.Reconnected, () => notice(""))
       .on(RoomEvent.EncryptionError, () =>
@@ -202,6 +214,8 @@
     updateEnds();
     endsTimer = setInterval(updateEnds, 30000);
     $("share").hidden = !canShare;
+    $("sound-choice").hidden = !canShare;
+    $("share-sound").checked = storedSound();
     if (!canShare) notice("This browser can't share its screen, but you can watch the others.");
     updateShareButton();
     updateAudioButton();
@@ -223,9 +237,9 @@
       audio.dataset.audio = "1";
       audio.hidden = true;
       tile.append(audio);
-      tile.querySelector(".mute").hidden = false;
       applyMute(tile);
     }
+    updateSound();
   }
 
   function onTrackUnsubscribed(track, pub, participant) {
@@ -234,9 +248,8 @@
     if (!tile) return;
     if (track.source === Track.Source.ScreenShare) {
       removeTile(participant.identity);
-    } else if (track.source === Track.Source.ScreenShareAudio) {
-      tile.querySelector(".mute").hidden = true;
     }
+    updateSound();
   }
 
   function onLocalPublished(pub) {
@@ -250,6 +263,7 @@
       setThumbVideo("local", "You", pub.track.attach());
     }
     updateShareButton();
+    updateSound();
   }
 
   function onLocalUnpublished(pub) {
@@ -258,6 +272,7 @@
       removeTile("local");
     }
     updateShareButton();
+    updateSound();
   }
 
   function onDisconnected(reason) {
@@ -314,16 +329,17 @@
     name.textContent = local ? "Your screen" : label;
     caption.append(name);
 
-    const mute = document.createElement("button");
-    mute.type = "button";
-    mute.className = "mute";
-    mute.hidden = true;
-    mute.addEventListener("click", (e) => {
+    // Whether this screen comes with sound, and the control for it: for
+    // your own screen it turns the sound you send off and on, for anyone
+    // else's it mutes it for you only. See updateSound.
+    const sound = document.createElement("button");
+    sound.type = "button";
+    sound.className = "sound";
+    sound.addEventListener("click", (e) => {
       e.stopPropagation();
-      tile.dataset.muted = tile.dataset.muted === "1" ? "" : "1";
-      applyMute(tile);
+      onSoundClick(tile);
     });
-    caption.append(mute);
+    caption.append(sound);
 
     const full = document.createElement("button");
     full.type = "button";
@@ -339,14 +355,108 @@
     tile.addEventListener("click", () => toggleFocus(key));
     $("stage").append(tile);
     $("empty").hidden = true;
+    updateSound();
     return tile;
   }
 
   function applyMute(tile) {
     const muted = tile.dataset.muted === "1";
     for (const a of tile.querySelectorAll("audio")) a.muted = muted;
-    const btn = tile.querySelector(".mute");
-    if (btn) btn.textContent = muted ? "Unmute" : "Mute";
+  }
+
+  // ---- Sound --------------------------------------------------------------
+
+  // The screen-share audio publication of a tile's sharer, if any.
+  function soundPub(key) {
+    if (!room) return null;
+    const p = key === "local" ? room.localParticipant : room.remoteParticipants.get(key);
+    return (p && p.getTrackPublication(Track.Source.ScreenShareAudio)) || null;
+  }
+
+  // What each state shows on a screen's sound button: its text, whether it
+  // can be pressed, and what it does or means.
+  const SOUND_STATES = {
+    none: ["No sound", false, "This screen is shared without sound."],
+    off: ["Sound off", false, "Whoever shares this screen has turned its sound off."],
+    on: ["Sound on", true, "Mute this screen's sound for you."],
+    muted: ["Muted", true, "You muted this screen's sound. Press to hear it again."],
+    blocked: ["Sound blocked", true, "The browser is holding the sound back. Press to play it."],
+    "local-none": ["No sound", false, "Your screen is shared without sound."],
+    "local-on": ["Sharing sound", true, "The others hear your shared sound. Press to stop sending it."],
+    "local-off": ["Sound off", true, "You've stopped sending sound. Press to send it again."],
+  };
+
+  function soundState(tile) {
+    const key = tile.dataset.key;
+    const pub = soundPub(key);
+    if (key === "local") return !pub ? "local-none" : pub.isMuted ? "local-off" : "local-on";
+    if (!pub) return "none";
+    if (pub.isMuted) return "off";
+    if (!room.canPlaybackAudio) return "blocked";
+    return tile.dataset.muted === "1" ? "muted" : "on";
+  }
+
+  // updateSound brings every screen's sound button up to date. It's cheap,
+  // so every event that could change one calls it.
+  function updateSound() {
+    for (const tile of document.querySelectorAll("#stage .tile")) {
+      const btn = tile.querySelector(".sound");
+      const state = soundState(tile);
+      const [text, active, title] = SOUND_STATES[state];
+      btn.textContent = text;
+      btn.title = title;
+      btn.disabled = !active;
+      btn.dataset.state = state;
+      btn.setAttribute("aria-pressed", String(state === "muted" || state === "local-off"));
+    }
+    for (const thumb of $("shares").children) {
+      const tile = findTile(thumb.dataset.key);
+      thumb.dataset.sound = tile ? soundState(tile) : "";
+    }
+  }
+
+  async function onSoundClick(tile) {
+    const state = soundState(tile);
+    if (state === "blocked") {
+      if (room) await room.startAudio();
+      updateAudioButton();
+    } else if (tile.dataset.key === "local") {
+      await setSendSound(state === "local-off");
+    } else {
+      tile.dataset.muted = tile.dataset.muted === "1" ? "" : "1";
+      applyMute(tile);
+    }
+    updateSound();
+  }
+
+  // setSendSound turns the sound you share off or on, and remembers it for
+  // the next share. A share that has no sound can't get it back without
+  // being started again, since only the browser's picker can add it.
+  async function setSendSound(on) {
+    $("share-sound").checked = on;
+    storeSound(on);
+    const pub = soundPub("local");
+    try {
+      if (pub) {
+        if (on) await pub.unmute(); else await pub.mute();
+      } else if (on && room && room.localParticipant.isScreenShareEnabled) {
+        notice("Your screen is being shared without sound. To add it, stop sharing and share again. " + soundHelp());
+      }
+    } finally {
+      updateSound();
+    }
+  }
+
+  // Which screens a browser can share sound from, to explain a share
+  // that came out silent.
+  function soundHelp() {
+    if (!navigator.userAgentData) {
+      // Firefox and Safari share pictures only.
+      return "This browser can't share sound; Chrome and Edge can.";
+    }
+    return "In the browser's picker, choose a tab and leave \"Also share tab audio\" on. " +
+      "On Windows and ChromeOS the entire screen can share its sound too (\"Also share system audio\"). " +
+      "A single window never comes with sound.";
   }
 
   function removeTile(key) {
@@ -448,8 +558,11 @@
     const on = room.localParticipant.isScreenShareEnabled;
     $("share").disabled = true;
     try {
+      const wantSound = $("share-sound").checked;
       await room.localParticipant.setScreenShareEnabled(!on, {
-        audio: true, // tab or system audio, where the browser offers it
+        // Tab or system audio, where the browser offers it. Without it the
+        // picker doesn't offer sound at all.
+        audio: wantSound,
         contentHint: "detail",
         // The screen's own resolution, up to 4K. LiveKit's `resolution`
         // option would ask for an exact ("ideal") size, which scales every
@@ -469,7 +582,13 @@
         // encoder keeps the resolution and drops frames, so text stays sharp.
         screenShareEncoding: { maxBitrate: SCREEN_MAX.bitrate, maxFramerate: SCREEN_MAX.fps },
       });
-      notice("");
+      // The picker decides whether sound comes along; say so if it didn't.
+      if (!on && wantSound && room && !soundPub("local")) {
+        notice("Your screen is shared without sound. " + soundHelp() +
+          " To add it, stop sharing and share again.");
+      } else {
+        notice("");
+      }
     } catch (e) {
       // Cancelling the browser's picker lands here too; that's not an error.
       if (!(e && e.name === "NotAllowedError")) {
@@ -484,7 +603,10 @@
   $("audio-start").addEventListener("click", async () => {
     if (room) await room.startAudio();
     updateAudioButton();
+    updateSound();
   });
+
+  $("share-sound").addEventListener("change", () => setSendSound($("share-sound").checked));
 
   $("leave").addEventListener("click", async () => {
     if (!room) return;
