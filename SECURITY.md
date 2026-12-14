@@ -4,10 +4,13 @@ screenshare is meant to face the internet, so security reports are welcome.
 The README's [Security model](README.md#security-model) describes what the
 app defends against and what it deliberately doesn't.
 
+This is a hobby project, free to use and provided as is (see
+[LICENSE](LICENSE)): there's no guarantee of fixes, maintenance or support.
+
 ## Supported versions
 
-Only the latest release (and `main`) gets security fixes. Please check that
-the problem still happens there before reporting it.
+Only the latest release (and `main`) gets security fixes, when they come.
+Please check that the problem still happens there before reporting it.
 
 ## Reporting a vulnerability
 
@@ -23,8 +26,9 @@ Include what you can of:
 - the steps to reproduce it, and what an attacker gains;
 - whether it needs admin access, a session link, or nothing at all.
 
-You'll get a reply within a week. Once a fix is released, the advisory is
-published, crediting you unless you'd rather not be named.
+I'll follow up on a best-effort basis, aiming for within a week. Once a
+fix is released, the advisory is published, crediting you unless you'd
+rather not be named.
 
 ## In scope
 

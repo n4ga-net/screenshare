@@ -9,6 +9,10 @@ the browser offers it). There is no camera, microphone or chat. When the
 session expires or the admin ends it, everyone still in it is
 disconnected and the link stops working.
 
+It's a hobby project, free to use under the [MIT licence](LICENSE) and
+provided as is, with no guarantee of maintenance or support. To report a
+security problem, see [SECURITY.md](SECURITY.md).
+
 It's one Go binary whose only third-party Go dependency is
 [`rsc.io/qr`](https://pkg.go.dev/rsc.io/qr) (the QR code). Access tokens
 are signed with the standard library. The browser side is
