@@ -70,8 +70,8 @@ func (l *liveKit) sign(c tokenClaims) (string, error) {
 func ptr[T any](v T) *T { return &v }
 
 // joinToken lets one person into a session's room until the session
-// expires. They can watch everything and publish only a screen share and its
-// audio: no camera, no microphone, no data messages.
+// expires. They can watch everything and publish only a screen share, without
+// sound: no screen audio, camera, microphone or data messages.
 func (l *liveKit) joinToken(s Session, identity, name string, now time.Time) (string, error) {
 	return l.sign(tokenClaims{
 		Issuer:    l.key,
@@ -86,7 +86,7 @@ func (l *liveKit) joinToken(s Session, identity, name string, now time.Time) (st
 			CanPublish:           ptr(true),
 			CanSubscribe:         ptr(true),
 			CanPublishData:       ptr(false),
-			CanPublishSources:    []string{"screen_share", "screen_share_audio"},
+			CanPublishSources:    []string{"screen_share"},
 			CanUpdateOwnMetadata: ptr(false),
 		},
 	})
