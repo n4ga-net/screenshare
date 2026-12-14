@@ -131,6 +131,42 @@ section .muted { margin-bottom: 0; font-size: .9rem; }
 .bar .title strong { color: var(--heading); }
 .bar .title .muted { font-size: .85rem; }
 
+/* Everyone in the session; a dot marks whoever is sharing. */
+.people { display: flex; align-items: center; gap: .5rem; min-width: 0; max-width: 40%; }
+#people-count { font-size: .85rem; white-space: nowrap; }
+#people {
+  display: flex;
+  gap: .35rem;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  overflow-x: auto;
+  list-style: none;
+}
+#people li {
+  flex: none;
+  max-width: 10rem;
+  overflow: hidden;
+  padding: .1rem .55rem;
+  font-size: .85rem;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  background: var(--field);
+  border: 1px solid var(--line);
+  border-radius: 999px;
+}
+#people li.you { color: var(--muted); }
+#people li.sharing::before {
+  content: "";
+  display: inline-block;
+  width: .5rem;
+  height: .5rem;
+  margin-right: .35rem;
+  vertical-align: .05rem;
+  background: var(--ok);
+  border-radius: 50%;
+}
+
 /* One live thumbnail per shared screen; clicking one shows it big. */
 #shares {
   display: flex;
@@ -174,6 +210,8 @@ section .muted { margin-bottom: 0; font-size: .9rem; }
 .controls { display: flex; align-items: center; gap: .5rem; margin-left: auto; }
 .check { display: flex; align-items: center; gap: .35rem; white-space: nowrap; cursor: pointer; }
 .check input { width: 1.05rem; height: 1.05rem; margin: 0; accent-color: var(--accent); cursor: pointer; }
+.check.unavailable { color: var(--muted); cursor: default; }
+.check.unavailable input { cursor: default; }
 
 /* A thumbnail says whether its screen's sound is playing or muted. */
 #shares li[data-sound="on"] .name::after,
@@ -238,6 +276,7 @@ section .muted { margin-bottom: 0; font-size: .9rem; }
 /* Narrow screens: the thumbnails get a row of their own. */
 @media (max-width: 50rem) {
   #shares { order: 1; flex-basis: 100%; }
+  .people { order: 1; flex-basis: 100%; max-width: none; }
   #shares:empty { display: none; }
   .bar-logo { height: 1.75rem; }
 }

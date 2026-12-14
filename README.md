@@ -5,11 +5,14 @@ creates a session with an expiry (4 hours by default) and a limit on how
 many people can be in it, and hands out its link or QR code. Everyone who
 opens the link enters a name, joins the same room, sees every shared
 screen, and can share their own screen (with tab or system audio where
-the browser offers it). A "Share sound" box sets whether sound goes with a
+the browser offers it). The bottom bar lists everyone who has joined, with a
+dot on whoever is sharing. A "Share sound" box sets whether sound goes with a
 share and turns it off and on mid-share. Each screen says whether it has
 sound, and each viewer can mute it for themselves. Sound comes only from a
-Chrome or Edge tab, or the entire screen on Windows and ChromeOS. When none
-comes through, the page explains why. There is no camera, microphone or
+Chrome or Edge tab, or the entire screen on Windows and ChromeOS; Firefox and
+Safari can't share sound, so the box is greyed out there. When none comes
+through, the page explains why. On a Mac the browser needs the Screen & System
+Audio Recording permission, and the page points there when sharing is refused. There is no camera, microphone or
 chat. When the
 session expires or the admin ends it, everyone still in it is
 disconnected and the link stops working.

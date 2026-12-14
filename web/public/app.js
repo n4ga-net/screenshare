@@ -22,6 +22,11 @@
   const SOUND_KEY = "screenshare-sound";
 
   const canShare = !!(navigator.mediaDevices && navigator.mediaDevices.getDisplayMedia);
+  const isMac = /Macintosh|Mac OS X/.test(navigator.userAgent);
+  // Only Chromium browsers (Chrome, Edge and the like) can share sound;
+  // Firefox and Safari share pictures only. They're also the only ones
+  // with navigator.userAgentData.
+  const canShareSound = !!navigator.userAgentData;
   let room = null;
   let leaving = false;
   let endsTimer = null;
@@ -176,10 +181,12 @@
       .on(RoomEvent.TrackUnsubscribed, onTrackUnsubscribed)
       .on(RoomEvent.LocalTrackPublished, onLocalPublished)
       .on(RoomEvent.LocalTrackUnpublished, onLocalUnpublished)
-      .on(RoomEvent.ParticipantDisconnected, (p) => removeTile(p.identity))
+      .on(RoomEvent.ParticipantConnected, updatePeople)
+      .on(RoomEvent.ParticipantDisconnected, (p) => { removeTile(p.identity); updatePeople(); })
+      .on(RoomEvent.ParticipantNameChanged, updatePeople)
       .on(RoomEvent.AudioPlaybackStatusChanged, () => { updateAudioButton(); updateSound(); })
-      .on(RoomEvent.TrackPublished, updateSound)
-      .on(RoomEvent.TrackUnpublished, updateSound)
+      .on(RoomEvent.TrackPublished, () => { updateSound(); updatePeople(); })
+      .on(RoomEvent.TrackUnpublished, () => { updateSound(); updatePeople(); })
       .on(RoomEvent.TrackMuted, updateSound)
       .on(RoomEvent.TrackUnmuted, updateSound)
       .on(RoomEvent.Reconnecting, () => notice("Connection lost. Reconnecting…"))
@@ -215,10 +222,16 @@
     endsTimer = setInterval(updateEnds, 30000);
     $("share").hidden = !canShare;
     $("sound-choice").hidden = !canShare;
-    $("share-sound").checked = storedSound();
+    $("share-sound").checked = canShareSound && storedSound();
+    $("share-sound").disabled = !canShareSound;
+    if (!canShareSound) {
+      $("sound-choice").title = "This browser can't share sound. Chrome and Edge can, from a tab.";
+      $("sound-choice").classList.add("unavailable");
+    }
     if (!canShare) notice("This browser can't share its screen, but you can watch the others.");
     updateShareButton();
     updateAudioButton();
+    updatePeople();
     // Screens already being shared arrive as TrackSubscribed events.
   }
 
@@ -264,6 +277,7 @@
     }
     updateShareButton();
     updateSound();
+    updatePeople();
   }
 
   function onLocalUnpublished(pub) {
@@ -273,12 +287,15 @@
     }
     updateShareButton();
     updateSound();
+    updatePeople();
   }
 
   function onDisconnected(reason) {
     clearInterval(endsTimer);
     for (const tile of document.querySelectorAll("#stage .tile")) tile.remove();
     $("shares").replaceChildren();
+    $("people").replaceChildren();
+    $("people-count").textContent = "";
     focusedKey = null;
     $("stage").classList.remove("focus");
     $("empty").hidden = false;
@@ -450,8 +467,7 @@
   // Which screens a browser can share sound from, to explain a share
   // that came out silent.
   function soundHelp() {
-    if (!navigator.userAgentData) {
-      // Firefox and Safari share pictures only.
+    if (!canShareSound) {
       return "This browser can't share sound; Chrome and Edge can.";
     }
     return "In the browser's picker, choose a tab and leave \"Also share tab audio\" on. " +
@@ -523,6 +539,27 @@
     setFocus(focusedKey);
   }
 
+  // ---- People -------------------------------------------------------------
+
+  // Everyone in the session, sharing or not: you first, then the others by
+  // name. Whoever is sharing is marked.
+  function updatePeople() {
+    if (!room) return;
+    const others = [...room.remoteParticipants.values()]
+      .map((p) => ({ name: p.name || p.identity, sharing: p.isScreenShareEnabled }))
+      .sort((a, b) => a.name.localeCompare(b.name));
+    const people = [{ name: "You", sharing: room.localParticipant.isScreenShareEnabled, you: true }, ...others];
+    $("people").replaceChildren(...people.map((p) => {
+      const li = document.createElement("li");
+      li.textContent = p.name;
+      li.classList.toggle("you", !!p.you);
+      li.classList.toggle("sharing", p.sharing);
+      li.title = p.sharing ? (p.you ? "You're sharing your screen" : p.name + " is sharing their screen") : p.name;
+      return li;
+    }));
+    $("people-count").textContent = people.length === 1 ? "Only you" : people.length + " here";
+  }
+
   // ---- Bar --------------------------------------------------------------
 
   function updateShareButton() {
@@ -590,8 +627,15 @@
         notice("");
       }
     } catch (e) {
-      // Cancelling the browser's picker lands here too; that's not an error.
-      if (!(e && e.name === "NotAllowedError")) {
+      // Cancelling the browser's picker lands here too, and the browser
+      // doesn't say which it was. On a Mac it's often the system refusing,
+      // so say where that's allowed; elsewhere a cancel needs no message.
+      if (e && e.name === "NotAllowedError") {
+        if (isMac) {
+          notice("Your screen isn't being shared. If you didn't cancel, allow this browser in " +
+            "System Settings → Privacy & Security → Screen & System Audio Recording, then quit and reopen it.");
+        }
+      } else {
         notice("Couldn't share your screen: " + ((e && e.message) || e));
       }
     } finally {
